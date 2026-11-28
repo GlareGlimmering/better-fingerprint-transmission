@@ -83,3 +83,31 @@ subscription needs to be changed or restarted.
 - H-UI's current access-log parser does not yet consume the new `outbound`
   field; this PoC only emits it from the custom kernel.
 - No H-UI UI, persistence, candidate apply, or rollback integration exists.
+
+### Fixed UDP relay for a WireGuard peer
+
+This outbound uses the existing HY2 datagram protocol and strict account routing.
+Use the same literal IPv4 address and UDP port in the router's HY2 UDP forwarding
+entry as the server's configured endpoint.
+
+    outbounds:
+      - name: DIRECT
+        type: direct
+      - name: WG_EGRESS
+        type: udpRelay
+        udpRelay:
+          addr: 192.0.2.10:51820
+    userOutbounds:
+      ordinary-account-id: DIRECT
+      relay-account-id: WG_EGRESS
+
+Bind the relay to its dedicated authenticated ID. TCP, domain names, other IPs
+and ports, and re-targeted datagrams on existing HY2 UDP sessions are denied.
+Only replies from the configured peer reach the client. Set
+udpRelay.disabled to true to reject new authentication for accounts assigned
+to that outbound when the updated configuration is loaded. The relay account
+uses the existing account-based traffic accounting and limits.
+
+The version JSON advertises udpRelay=1. The server forwards UDP payloads
+without interpreting WireGuard packets. WireGuard keys and inner routes belong
+on the router and landing host.

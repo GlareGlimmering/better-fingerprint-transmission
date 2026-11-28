@@ -34,10 +34,11 @@ func runVersionCmd(cmd *cobra.Command, args []string) error {
 			OS            string `json:"os"`
 			Arch          string `json:"arch"`
 			ACMEDNSWorker int    `json:"acmeDNSWorker"`
+			UDPRelay      int    `json:"udpRelay"`
 			trafficlogger.Capabilities
 		}{
 			Version: appVersion, Commit: appCommit, OS: runtime.GOOS, Arch: runtime.GOARCH,
-			ACMEDNSWorker: 1, Capabilities: trafficlogger.CurrentCapabilities(),
+			ACMEDNSWorker: 1, UDPRelay: 1, Capabilities: trafficlogger.CurrentCapabilities(),
 		})
 	}
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), appAboutLong)

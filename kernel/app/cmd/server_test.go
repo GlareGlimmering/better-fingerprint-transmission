@@ -237,6 +237,10 @@ func TestServerConfig(t *testing.T) {
 					Insecure: true,
 				},
 			},
+			{
+				Name: "wireguard", Type: "udpRelay",
+				UDPRelay: serverConfigOutboundUDPRelay{Addr: "192.0.2.10:51820", Disabled: true},
+			},
 		},
 		UserOutbounds: map[string]string{
 			"alice": "goodstuff",

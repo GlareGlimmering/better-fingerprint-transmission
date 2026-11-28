@@ -78,6 +78,11 @@ func parsePortUint16(port string) (uint16, error) {
 	return uint16(portUint), nil
 }
 
+func (a *PluggableOutboundAdapter) DisableRequestHook() bool {
+	policy, ok := a.PluggableOutbound.(interface{ DisableRequestHook() bool })
+	return ok && policy.DisableRequestHook()
+}
+
 func (a *PluggableOutboundAdapter) TCP(info *server.RequestInfo, reqAddr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(reqAddr)
 	if err != nil {

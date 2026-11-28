@@ -285,7 +285,7 @@ func (h *h3sHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							Conn:          h.conn,
 							AuthID:        h.trafficID,
 							TrafficLogger: h.config.TrafficLogger,
-							RequestHook:   h.config.RequestHook,
+							RequestHook:   h.requestHook(),
 							Outbound:      h.outbound,
 							RequestInfo:   &RequestInfo{AuthID: id, ClientAddr: h.conn.RemoteAddr()},
 							Bandwidth:     h.bandwidth,
@@ -319,6 +319,14 @@ func (h *h3sHandler) selectOutbound(authID string) bool {
 	h.outbound = outbound
 	h.outboundName = name
 	return true
+}
+
+// Fixed-endpoint relays need the exact address supplied by the client.
+func (h *h3sHandler) requestHook() RequestHook {
+	if policy, ok := h.outbound.(interface{ DisableRequestHook() bool }); ok && policy.DisableRequestHook() {
+		return nil
+	}
+	return h.config.RequestHook
 }
 
 func (h *h3sHandler) ProxyStreamHijacker(ft http3.FrameType, stream *quic.Stream, err error) (bool, error) {
@@ -372,15 +380,15 @@ func (h *h3sHandler) handleTCPRequest(stream *utils.QStream) {
 	// Call the hook if set
 	var putback []byte
 	var hooked bool
-	if h.config.RequestHook != nil {
-		hooked = h.config.RequestHook.Check(false, reqAddr)
+	if hook := h.requestHook(); hook != nil {
+		hooked = hook.Check(false, reqAddr)
 		// When the hook is enabled, the server should always accept a connection
 		// so that the client will send whatever request the hook wants to see.
 		// This is essentially a server-side fast-open.
 		if hooked {
 			streamStats.State.Store(StreamStateHooking)
 			_ = protocol.WriteTCPResponse(stream, true, "RequestHook enabled")
-			putback, err = h.config.RequestHook.TCP(stream, &reqAddr)
+			putback, err = hook.TCP(stream, &reqAddr)
 			if err != nil {
 				_ = stream.Close()
 				return

@@ -167,6 +167,12 @@ outbounds:
       url: https://eyy.lmao:4443/goofy
       insecure: true
 
+  - name: wireguard
+    type: udpRelay
+    udpRelay:
+      addr: 192.0.2.10:51820
+      disabled: true
+
 userOutbounds:
   alice: goodstuff
   bob: badstuff

@@ -290,12 +290,18 @@ type serverConfigOutboundHTTP struct {
 	Insecure bool   `mapstructure:"insecure"`
 }
 
+type serverConfigOutboundUDPRelay struct {
+	Addr     string `mapstructure:"addr"`
+	Disabled bool   `mapstructure:"disabled"`
+}
+
 type serverConfigOutboundEntry struct {
-	Name   string                     `mapstructure:"name"`
-	Type   string                     `mapstructure:"type"`
-	Direct serverConfigOutboundDirect `mapstructure:"direct"`
-	SOCKS5 serverConfigOutboundSOCKS5 `mapstructure:"socks5"`
-	HTTP   serverConfigOutboundHTTP   `mapstructure:"http"`
+	Name     string                       `mapstructure:"name"`
+	Type     string                       `mapstructure:"type"`
+	Direct   serverConfigOutboundDirect   `mapstructure:"direct"`
+	SOCKS5   serverConfigOutboundSOCKS5   `mapstructure:"socks5"`
+	HTTP     serverConfigOutboundHTTP     `mapstructure:"http"`
+	UDPRelay serverConfigOutboundUDPRelay `mapstructure:"udpRelay"`
 }
 
 type staticUserOutboundSelector struct {
@@ -1388,11 +1394,16 @@ func (c *serverConfig) fillOutboundConfig(hyConfig *server.Config) error {
 		canonical := make(map[string]string, len(obs))
 		for _, entry := range obs {
 			key := strings.ToLower(entry.Name)
-			if _, exists := named[key]; exists {
+			if _, exists := canonical[key]; exists {
 				return configError{Field: "outbounds.name", Err: fmt.Errorf("duplicate outbound name %q", entry.Name)}
 			}
-			named[key] = &outbounds.PluggableOutboundAdapter{PluggableOutbound: entry.Outbound}
 			canonical[key] = entry.Name
+			named[key] = &outbounds.PluggableOutboundAdapter{PluggableOutbound: entry.Outbound}
+		}
+		for _, entry := range c.Outbounds {
+			if entry.UDPRelay.Disabled && strings.EqualFold(entry.Type, "udpRelay") {
+				delete(named, strings.ToLower(entry.Name))
+			}
 		}
 		bindings := make(map[string]string, len(c.UserOutbounds))
 		for authID, requestedName := range c.UserOutbounds {
@@ -1436,6 +1447,14 @@ func (c *serverConfig) outboundEntries() ([]outbounds.OutboundEntry, error) {
 				ob, err = serverConfigOutboundSOCKS5ToOutbound(entry.SOCKS5)
 			case "http":
 				ob, err = serverConfigOutboundHTTPToOutbound(entry.HTTP)
+			case "udprelay":
+				if len(c.UserOutbounds) == 0 {
+					return nil, configError{Field: "userOutbounds", Err: errors.New("UDP relay requires strict user outbound routing")}
+				}
+				ob, err = outbounds.NewUDPRelayOutbound(entry.UDPRelay.Addr)
+				if err != nil {
+					err = configError{Field: "outbounds.udpRelay.addr", Err: err}
+				}
 			default:
 				err = configError{Field: "outbounds.type", Err: errors.New("unsupported outbound type")}
 			}
