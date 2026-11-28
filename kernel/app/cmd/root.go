@@ -13,12 +13,8 @@ import (
 )
 
 const (
-	appLogo = `
-░█░█░█░█░█▀▀░▀█▀░█▀▀░█▀▄░▀█▀░█▀█░░░▀▀▄
-░█▀█░░█░░▀▀█░░█░░█▀▀░█▀▄░░█░░█▀█░░░▄▀░
-░▀░▀░░▀░░▀▀▀░░▀░░▀▀▀░▀░▀░▀▀▀░▀░▀░░░▀▀▀
-`
-	appDesc    = "a powerful, lightning fast and censorship resistant proxy"
+	appName    = "BFT Core"
+	appDesc    = "BFT transport runtime"
 	appAuthors = "Aperture Internet Laboratory <https://github.com/apernet>"
 
 	appLogLevelEnv           = "HYSTERIA_LOG_LEVEL"
@@ -29,14 +25,16 @@ const (
 
 var (
 	// These values will be injected by the build system
-	appVersion   = "Unknown"
-	appDate      = "Unknown"
-	appType      = "Unknown" // aka channel
-	appToolchain = "Unknown"
-	appCommit    = "Unknown"
-	appPlatform  = "Unknown"
-	appArch      = "Unknown"
-	libVersion   = "Unknown"
+	appVersion        = "Unknown"
+	appDate           = "Unknown"
+	appType           = "Unknown" // aka channel
+	appToolchain      = "Unknown"
+	appCommit         = "Unknown"
+	appUpstreamTag    = "Unknown"
+	appUpstreamCommit = "Unknown"
+	appPlatform       = "Unknown"
+	appArch           = "Unknown"
+	libVersion        = "Unknown"
 
 	appVersionLong = fmt.Sprintf("Version:\t%s\n"+
 		"BuildDate:\t%s\n"+
@@ -48,7 +46,7 @@ var (
 		"Libraries:\tquic-go=%s",
 		appVersion, appDate, appType, appToolchain, appCommit, appPlatform, appArch, libVersion)
 
-	appAboutLong = fmt.Sprintf("%s\n%s\n%s\n\n%s", appLogo, appDesc, appAuthors, appVersionLong)
+	appAboutLong = fmt.Sprintf("%s\n%s\n\n%s\nUpstream:\t%s (%s)", appName, appAuthors, appVersionLong, appUpstreamTag, appUpstreamCommit)
 )
 
 var (
@@ -65,7 +63,7 @@ var (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "hysteria",
+	Use:   "bft-core",
 	Short: appDesc,
 	Long:  appAboutLong,
 	Run:   runClientCmd, // Default to client mode
@@ -119,7 +117,7 @@ func initFlags() {
 	rootCmd.PersistentFlags().StringVarP(&cfgFile, "config", "c", "", "config file")
 	rootCmd.PersistentFlags().StringVarP(&logLevel, "log-level", "l", envOrDefaultString(appLogLevelEnv, "info"), "log level")
 	rootCmd.PersistentFlags().StringVarP(&logFormat, "log-format", "f", envOrDefaultString(appLogFormatEnv, "console"), "log format")
-	rootCmd.PersistentFlags().BoolVar(&disableUpdateCheck, "disable-update-check", envOrDefaultBool(appDisableUpdateCheckEnv, false), "disable update check")
+	rootCmd.PersistentFlags().BoolVar(&disableUpdateCheck, "disable-update-check", envOrDefaultBool(appDisableUpdateCheckEnv, true), "disable update check")
 }
 
 func initConfig() {
