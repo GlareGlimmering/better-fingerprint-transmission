@@ -225,6 +225,13 @@ func TestInstallHysteria2BinaryRestoresOldAfterActivationFailure(t *testing.T) {
 	}
 }
 
+func TestParseHysteria2VersionPreservesBFTCoreChannel(t *testing.T) {
+	got, err := parseHysteria2Version("BFT Core\nVersion:\tv1.3.0-trc.1\nUpstream:\tv2.14.0")
+	if err != nil || got != "v1.3.0-trc.1" {
+		t.Fatalf("version = %q, err = %v", got, err)
+	}
+}
+
 func TestParseHysteria2VersionPreservesCustomSuffix(t *testing.T) {
 	version, err := parseHysteria2Version("Hysteria2 server v2.13.0-hui.4 linux amd64")
 	if err != nil {
@@ -249,7 +256,7 @@ func TestV2ManagedKernelPolicyPinsPairedAsset(t *testing.T) {
 	deps := managedHysteria2DownloadPolicy("v1.0.0", hysteria2DownloadDependencies{
 		assetName: func() (string, error) { return "legacy-asset", nil },
 		releaseAssetURL: func(owner, repo, tag, name string) (string, error) {
-			if owner != constant.Hysteria2CustomOwner || repo != "better-fingerprint-transmission" || tag != "v1.0.0" || name != "hysteria-linux-amd64" {
+			if owner != constant.Hysteria2CustomOwner || repo != "better-fingerprint-transmission" || tag != "v1.0.0" || name != constant.ManagedKernelAsset() {
 				t.Fatalf("wrong paired kernel source: %s/%s %s %s", owner, repo, tag, name)
 			}
 			return "", errors.New("fixture stops before download")

@@ -12,13 +12,20 @@ var installHysteria2Cmd = &cobra.Command{
 	Use:    "install-hysteria2",
 	Short:  "Install the pinned BFT transport kernel",
 	Hidden: true,
+	Args:   cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if dataDir := os.Getenv("HUI_DATA"); dataDir != "" {
 			if err := os.Chdir(dataDir); err != nil {
 				return err
 			}
 		}
-		if err := util.DownloadHysteria2(util.ManagedHysteria2Version()); err != nil {
+		var err error
+		if len(args) == 1 {
+			err = util.InstallPairedHysteria2File(args[0])
+		} else {
+			err = util.DownloadHysteria2(util.ManagedHysteria2Version())
+		}
+		if err != nil {
 			return err
 		}
 		version, err := util.InstalledHysteria2Version()

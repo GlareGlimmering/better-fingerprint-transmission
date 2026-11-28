@@ -17,7 +17,7 @@ sudo hui update
 sudo hui update --channel prerelease
 ```
 
-Use `sudo hui update <tag>` to select a fixed BFT release. Stable is the default update channel. RC is opt-in. TRC requires an explicit tag. Record the installed version and keep an access-controlled snapshot of the service unit, binaries, configuration, and database before changing a paired runtime. `sudo hui uninstall` lists managed files and asks for confirmation before removal.
+Use the target release's installer for your first transition to BFT Core. See [BFT Core upgrades](bft-core.md#release-and-first-upgrade). After that transition, use `sudo hui update <tag>` to select a fixed BFT release. Stable is the default update channel. RC is opt-in. TRC requires an explicit tag. Record the installed version and keep an access-controlled snapshot of the service unit, binaries, configuration, and database before changing a paired runtime. `sudo hui uninstall` lists managed files and asks for confirmation before removal.
 
 If the panel is unavailable, check the systemd unit, recent logs, and loopback listener. Check transport health independently in the panel and with a client on a test endpoint.
 

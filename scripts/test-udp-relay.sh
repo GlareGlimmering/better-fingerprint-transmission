@@ -58,8 +58,8 @@ with sqlite3.connect(sys.argv[1]) as db:
 PY
   systemctl start "$unit"
   check_panel
-  check_proxy "$artifacts/hysteria-linux-amd64"
-  python3 - "$artifacts/hysteria-linux-amd64" "$root" <<'PY'
+  check_proxy "$candidate_kernel"
+  python3 - "$candidate_kernel" "$root" <<'PY'
 import json
 from pathlib import Path
 import socket
@@ -116,9 +116,19 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as good, \
                 pass
             else:
                 raise AssertionError("wrong endpoint received traffic")
+            good.close()
+            probe.sendto(b"fixed-endpoint-offline", ("127.0.0.1", 18503))
+            try:
+                probe.recv(1024)
+            except TimeoutError:
+                pass
+            else:
+                raise AssertionError("relay returned traffic after its fixed endpoint stopped")
+            assert client.poll() is None
         finally:
             client.terminate()
             client.wait(timeout=10)
-print("Panel-managed UDP relay passed real UDP traffic and denied the wrong port.")
+print("Panel-managed UDP relay passed real UDP traffic, denied the wrong port and stopped forwarding when its endpoint went offline.")
 PY
+  check_proxy "$candidate_kernel"
 }

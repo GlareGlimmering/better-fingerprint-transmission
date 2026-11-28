@@ -88,7 +88,7 @@ func migratePairLocked(ctx context.Context, assets string, opts Options, deps De
 	}
 	defer os.RemoveAll(work)
 	// Stage private copies so activation uses the exact verified files.
-	for _, name := range []string{BinaryAsset, ChecksumAsset, pairManifestAsset, pairKernelAsset} {
+	for _, name := range []string{BinaryAsset, ChecksumAsset, pairManifestAsset} {
 		if err := copyFile(filepath.Join(assets, name), filepath.Join(work, name), 0600); err != nil {
 			return fmt.Errorf("stage migration asset %s: %w", name, err)
 		}
@@ -98,15 +98,30 @@ func migratePairLocked(ctx context.Context, assets string, opts Options, deps De
 			}
 		}
 	}
-	candidate, candidateKernel := filepath.Join(work, BinaryAsset), filepath.Join(work, pairKernelAsset)
+	candidate := filepath.Join(work, BinaryAsset)
 	sums := filepath.Join(work, ChecksumAsset)
+	manifest := filepath.Join(work, pairManifestAsset)
+	pair, err := readReleasePair(opts.Version, sums, manifest)
+	if err != nil {
+		return err
+	}
+	name := pair.kernelAssetName()
+	candidateKernel := filepath.Join(work, name)
+	if err := copyFile(filepath.Join(assets, name), candidateKernel, 0600); err != nil {
+		return fmt.Errorf("stage migration asset %s: %w", name, err)
+	}
+	if digest := pinnedAssets[name]; digest != "" {
+		if err := verifyFileDigest(candidateKernel, digest); err != nil {
+			return fmt.Errorf("verify pinned release asset: %w", err)
+		}
+	}
 	if err := verifyPairExecutable(candidate); err != nil {
 		return fmt.Errorf("target panel: %w", err)
 	}
 	if err := verifyCandidate(candidate, sums, opts.Version, deps); err != nil {
 		return err
 	}
-	if _, err := verifyReleasePairFiles(opts.Version, candidate, sums, filepath.Join(work, pairManifestAsset), candidateKernel, deps); err != nil {
+	if _, err := verifyReleasePairFiles(opts.Version, candidate, sums, manifest, candidateKernel, deps); err != nil {
 		return fmt.Errorf("target panel/kernel pair: %w", err)
 	}
 	snap, err := createSnapshot(opts, opts.Version, deps)

@@ -3,15 +3,15 @@
 Better Fingerprint Transmission (BFT) is based on the Better HY2 v2.4.2 panel snapshot, originally derived from H UI by jonssonyan and its contributors:
 https://github.com/jonssonyan/h-ui
 
-Panel source baseline: https://github.com/GlareGlimmering/better-hy2/tree/v2.4.2
+The original BFT panel snapshot is recorded in the BFT repository history.
 
 The H UI source and modifications are distributed under GPL-3.0; the original
 LICENSE text is retained unmodified. Upstream authorship, source comments and
 applicable notices remain in the source. The internal module name remains h-ui.
 
-Hysteria2 (https://github.com/apernet/hysteria) and the independently distributed
-custom kernel (https://github.com/GlareGlimmering/hysteria) retain their own source
-and license notices. Xray-core (https://github.com/XTLS/Xray-core) is downloaded
+BFT Core is derived from Hysteria2 (https://github.com/HyNetworks/hysteria).
+The complete corresponding source, attribution and applicable license notices
+are distributed in [kernel/](kernel/). Xray-core (https://github.com/XTLS/Xray-core) is downloaded
 separately and retains its source/license notices. Neither transport runtime is
 bundled into the panel binary. No upstream transport implementation is relicensed
 by this panel's branding change.

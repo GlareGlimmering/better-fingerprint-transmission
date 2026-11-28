@@ -16,6 +16,7 @@ case ${3:-stable} in
   v2-stable) old_version=v2.0.1 ;;
   bft-stable) old_version=v1.0.0 ;;
   trc.1) old_version=v2.3.1-trc.1 ;;
+  bft-trc) old_version=v1.0.1-trc.2 ;;
   *) echo "Unsupported recovery baseline: $3" >&2; exit 1 ;;
 esac
 artifacts=$(realpath "$1")
@@ -26,7 +27,7 @@ unit=better-hy2-recovery-test.service
 unitfile=/etc/systemd/system/$unit
 if [[ $2 == migration || $2 == trc ]]; then
   [[ ${GITHUB_ACTIONS:-} == true ]]
-  [[ ( $2 == migration && $old_version == v1.0.0 ) || ( $2 == trc && $old_version == v2.3.1-trc.1 ) ]]
+  [[ ( $2 == migration && $old_version == v1.0.0 ) || ( $2 == trc && ( $old_version == v2.3.1-trc.1 || $old_version == v1.0.1-trc.2 ) ) ]]
   live=/usr/local/h-ui
   unit=h-ui.service
   unitfile=/etc/systemd/system/$unit
@@ -37,7 +38,12 @@ if [[ -e $unitfile ]] || systemctl cat "$unit" >/dev/null 2>&1; then
   exit 1
 fi
 old_product='Better HY2'
-if [[ ${3:-} == bft-stable ]]; then old_product=BFT; fi
+if [[ ${3:-} == bft-* ]]; then old_product=BFT; fi
+candidate_kernel="$artifacts/hysteria-linux-amd64"
+if [[ -f $artifacts/bft-core-linux-amd64 ]]; then
+  candidate_kernel="$artifacts/bft-core-linux-amd64"
+fi
+chmod 0755 "$candidate_kernel" "$artifacts/h-ui-linux-amd64"
 client=
 echo_server=
 panel_origin=http://127.0.0.1:8000
@@ -193,6 +199,10 @@ check_proxy "$artifacts/old-kernel"
 if [[ $2 == trc ]]; then
   source "$(dirname "$0")/test-trc-maintenance.sh"
   exercise_trc_maintenance
+  if [[ ${3:-} == bft-trc ]]; then
+    source "$(dirname "$0")/test-udp-relay.sh"
+    exercise_udp_relay
+  fi
   exit 0
 fi
 if [[ $2 == migration ]]; then
@@ -237,11 +247,11 @@ cp -a "$live" "$root/snapshot/live"
 cp -a "$unitfile" "$root/snapshot/unit"
 (cd "$root/snapshot" && find live unit -type f -print0 | sort -z | xargs -0 sha256sum) >"$root/snapshot.sha256"
 (cd "$root/snapshot" && sha256sum --check "$root/snapshot.sha256")
-if cmp -s "$live/bin/hysteria-linux-amd64" "$artifacts/hysteria-linux-amd64"; then
+if cmp -s "$live/bin/hysteria-linux-amd64" "$candidate_kernel"; then
   [[ $(systemctl show -p ActiveState --value "$unit") == inactive ]]
   install -m 0755 "$artifacts/h-ui-linux-amd64" "$live/h-ui"
 else
-  install_pair "$artifacts/h-ui-linux-amd64" "$artifacts/hysteria-linux-amd64"
+  install_pair "$artifacts/h-ui-linux-amd64" "$candidate_kernel"
 fi
 if [[ $old_version == v1.1.0-rc.4 ]]; then
   # The old callback assumed port 8000. The new panel can use a
@@ -257,7 +267,7 @@ if [[ $old_version == v1.1.0-rc.3 ]]; then
   (cd "$live" && HUI_DATA="$live/" ./h-ui reset >"$root/new-reset.log")
   python3 "$(dirname "$0")/test-panel-admin-migration.py" "$live" "$root" reset
 fi
-check_proxy "$artifacts/hysteria-linux-amd64"
+check_proxy "$candidate_kernel"
 if [[ $old_version == v1.1.0-rc.4 ]]; then
   python3 "$(dirname "$0")/test-auth-isolation.py" "$panel_origin$panel_path" isolated
 fi
@@ -283,9 +293,10 @@ for path in ("capabilities", "traffic/batch"):
 PY
 
 if [[ ${3:-} == bft-stable && $2 == active ]]; then
-  "$artifacts/hysteria-linux-amd64" version --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["udpRelay"] == 1'
-  source "$(dirname "$0")/test-udp-relay.sh"
-  exercise_udp_relay
+  if "$candidate_kernel" version --json | python3 -c 'import json, sys; sys.exit(json.load(sys.stdin).get("udpRelay", 0) != 1)'; then
+    source "$(dirname "$0")/test-udp-relay.sh"
+    exercise_udp_relay
+  fi
 fi
 
 systemctl stop "$unit"

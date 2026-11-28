@@ -23,4 +23,4 @@ The panel listens on `http://127.0.0.1:8000`. Use an SSH local forward for initi
 | RC | `v1.0.1-rc.1` | Panel acceptance testing |
 | TRC | `v1.0.1-trc.1` | Explicit installation of paired transport candidates |
 
-Each release includes the panel, its paired transport runtime, an installer, a manifest, and SHA-256 checksums. See [third-party notices](THIRD_PARTY_NOTICES.md) for component attribution and licensing.
+Each release includes the panel, its paired transport runtime, an installer, a manifest, and SHA-256 checksums. See [BFT Core](docs/bft-core.md) for in-tree builds and the first upgrade to the renamed runtime asset. See [third-party notices](THIRD_PARTY_NOTICES.md) for component attribution and licensing.

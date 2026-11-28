@@ -50,6 +50,27 @@ func TestPairPreflightRejectsMissingManifestAndIncompatibleCapabilities(t *testi
 	}
 }
 
+func TestPairManifestRecognizesOnlyThePinnedBFTCoreAssetName(t *testing.T) {
+	id := strings.Repeat("a", 40)
+	digest := strings.Repeat("b", 64)
+	p := releasePair{
+		Panel:  pairArtifact{"v1.0.1-trc.3", id, digest},
+		Kernel: pairArtifact{"v1.3.0-trc.1", id, digest},
+		OS:     "linux", Arch: "amd64", AccountConsistency: 2, AccountBandwidth: 1,
+		KernelAsset: bftCoreAsset, UpstreamTag: "v2.14.0", UpstreamCommit: id, ACMEDNSWorker: 1, UDPRelay: 1,
+	}
+	if err := p.validate(p.Panel.Version); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", "../" + bftCoreAsset, pairKernelAsset} {
+		bad := p
+		bad.KernelAsset = name
+		if err := bad.validate(p.Panel.Version); err == nil {
+			t.Fatalf("accepted unrecognized BFT Core asset %q", name)
+		}
+	}
+}
+
 func TestPairPreflightCompiledArtifacts(t *testing.T) {
 	panel, kernel, p := compiledPairFixture(t)
 	manifest, err := json.Marshal(p)
@@ -74,10 +95,10 @@ func TestPairPreflightCompiledArtifacts(t *testing.T) {
 	}))
 	defer srv.Close()
 	release := releaseInfo{TagName: p.Panel.Version, Assets: []releaseAsset{
-		{Name: pairManifestAsset, URL: srv.URL + "/manifest"}, {Name: pairKernelAsset, URL: srv.URL + "/kernel"},
+		{Name: pairManifestAsset, URL: srv.URL + "/manifest"}, {Name: p.kernelAssetName(), URL: srv.URL + "/kernel"},
 	}}
 	sums := filepath.Join(t.TempDir(), ChecksumAsset)
-	content := fmt.Sprintf("%s  %s\n%s  %s\n%x  %s\n", p.Panel.SHA256, BinaryAsset, p.Kernel.SHA256, pairKernelAsset, sha256.Sum256(manifest), pairManifestAsset)
+	content := fmt.Sprintf("%s  %s\n%s  %s\n%x  %s\n", p.Panel.SHA256, BinaryAsset, p.Kernel.SHA256, p.kernelAssetName(), sha256.Sum256(manifest), pairManifestAsset)
 	if err := os.WriteFile(sums, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -102,6 +123,13 @@ func compiledPairFixture(t *testing.T) (string, string, releasePair) {
 	version := os.Getenv("HUI_PAIR_TEST_PANEL_VERSION")
 	if version == "" {
 		version = "v1.1.0-rc.1"
+	}
+	if manifest := os.Getenv("HUI_PAIR_TEST_MANIFEST"); manifest != "" {
+		p, err := readReleasePair(version, filepath.Join(filepath.Dir(manifest), ChecksumAsset), manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return panel, kernel, p
 	}
 	kernelVersion, _ := constant.ManagedHysteria2Pin()
 	return panel, kernel, releasePair{
@@ -157,7 +185,7 @@ func TestPairPreflightCompiledArtifactsUpgradesWithMatchingInstalledKernel(t *te
 	f.opts.APIBase = server.URL
 	mux.HandleFunc("/repos/"+DefaultRepository+"/releases/tags/"+pair.Panel.Version, func(w http.ResponseWriter, r *http.Request) {
 		release := releaseInfo{TagName: pair.Panel.Version, Prerelease: isPrereleaseTag(pair.Panel.Version)}
-		for _, asset := range []string{BinaryAsset, ChecksumAsset, pairManifestAsset, pairKernelAsset} {
+		for _, asset := range []string{BinaryAsset, ChecksumAsset, pairManifestAsset, pair.kernelAssetName()} {
 			release.Assets = append(release.Assets, releaseAsset{Name: asset, URL: server.URL + "/" + asset})
 		}
 		if err := json.NewEncoder(w).Encode(release); err != nil {
@@ -165,10 +193,10 @@ func TestPairPreflightCompiledArtifactsUpgradesWithMatchingInstalledKernel(t *te
 		}
 	})
 	mux.HandleFunc("/"+BinaryAsset, func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, panel) })
-	mux.HandleFunc("/"+pairKernelAsset, func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, kernel) })
+	mux.HandleFunc("/"+pair.kernelAssetName(), func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, kernel) })
 	mux.HandleFunc("/"+pairManifestAsset, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(manifest) })
 	mux.HandleFunc("/"+ChecksumAsset, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintf(w, "%s  %s\n%s  %s\n%x  %s\n", pair.Panel.SHA256, BinaryAsset, pair.Kernel.SHA256, pairKernelAsset, sha256.Sum256(manifest), pairManifestAsset)
+		_, _ = fmt.Fprintf(w, "%s  %s\n%s  %s\n%x  %s\n", pair.Panel.SHA256, BinaryAsset, pair.Kernel.SHA256, pair.kernelAssetName(), sha256.Sum256(manifest), pairManifestAsset)
 	})
 	systemctl := f.deps.Command
 	f.deps.Command = func(name string, args ...string) ([]byte, error) {

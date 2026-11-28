@@ -28,6 +28,22 @@ func TestTRCPairUpgradeOnDisposableSystemd(t *testing.T) {
 	if !filepath.IsAbs(assets) {
 		t.Fatal("expected absolute path to verified release fixtures")
 	}
+	kernelAsset := pairKernelAsset
+	if os.Getenv("HUI_TRC_BASELINE") == "v1.0.1-trc.2" {
+		opts.CurrentVersion = "v1.0.1-trc.2"
+		opts.RequirePair = true
+		panel := filepath.Join(assets, BinaryAsset)
+		output, err := DefaultDependencies().Command(panel, "version")
+		if err != nil || !strings.HasPrefix(string(output), "BFT version ") {
+			t.Fatalf("candidate version: %q (%v)", output, err)
+		}
+		opts.Version = strings.TrimSpace(strings.TrimPrefix(string(output), "BFT version "))
+		kernelAsset = bftCoreAsset
+	}
+	sourceDir := filepath.Join(filepath.Dir(assets), opts.CurrentVersion)
+	if corrupt := os.Getenv("HUI_TRC_CORRUPT_ASSETS"); corrupt != "" {
+		assets = corrupt
+	}
 	// Serve the exact published assets locally so retries do not depend on
 	// an Actions runner's shared anonymous GitHub API rate limit.
 	mux := http.NewServeMux()
@@ -38,8 +54,8 @@ func TestTRCPairUpgradeOnDisposableSystemd(t *testing.T) {
 		dir     string
 		names   []string
 	}{
-		{opts.CurrentVersion, filepath.Join(filepath.Dir(assets), opts.CurrentVersion), []string{ChecksumAsset, pairManifestAsset}},
-		{opts.Version, assets, []string{ChecksumAsset, pairManifestAsset, BinaryAsset, pairKernelAsset}},
+		{opts.CurrentVersion, sourceDir, []string{ChecksumAsset, pairManifestAsset}},
+		{opts.Version, assets, []string{ChecksumAsset, pairManifestAsset, BinaryAsset, kernelAsset}},
 	} {
 		release := releaseInfo{TagName: fixture.version, Prerelease: true}
 		for _, name := range fixture.names {
