@@ -21,6 +21,7 @@ jobs:
           - { state: active, baseline: bft-stable }
           - { state: stopped, baseline: bft-stable }
           - { state: trc, baseline: bft-trc }
+          - { state: trc, baseline: bft-stable }
           - { state: fresh, baseline: bft-core }
     steps:
       - name: Require a real systemd VM
@@ -51,19 +52,22 @@ jobs:
         working-directory: ${{ runner.temp }}/hui-recovery-artifacts
         env:
           STATE: ${{ matrix.state }}
+          BASELINE: ${{ matrix.baseline }}
         run: |
-          if [[ "$STATE" == trc ]]; then
-            tag=v1.0.1-trc.2
-            panel_hash=2835707f68661bd9f56d1cfca7fa7d871da584463f6275ad85a4f5357b2b532b
-            kernel_hash=af5a056968323cd6c88e046849fce03fc5ac883fc6bdadf840c99c2bb86f0e3a
+          if [[ "$BASELINE" == bft-trc ]]; then
+            tag=v1.0.1-trc.3
+            kernel_asset=bft-core-linux-amd64
+            panel_hash=31f2645296f2cfec707090e481eb2ee916638dff464fd227115cab769145dcff
+            kernel_hash=d2f2c1e33da6722fdd26a354205ae0f7e6076a0101667842c09c6b03fe0e6f6c
           else
+            kernel_asset=hysteria-linux-amd64
             tag=v1.0.0
             panel_hash=f4518ec0297b496fd81c5dc1b3e829de95b93d801a5e8a7eef00490ee07b63bc
             kernel_hash=35eb09003de3026294f5f963474163d78600a3f12c546cbeab81dafe16f4baa9
           fi
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
           curl -fsSL --retry 3 -o old-panel "$base/h-ui-linux-amd64"
-          curl -fsSL --retry 3 -o old-kernel "$base/hysteria-linux-amd64"
+          curl -fsSL --retry 3 -o old-kernel "$base/$kernel_asset"
           printf '%s  %s\n' "$panel_hash" old-panel "$kernel_hash" old-kernel | sha256sum --check
           chmod 0755 old-panel old-kernel
           if [[ "$STATE" == trc ]]; then
@@ -79,7 +83,7 @@ jobs:
         run: |
           go test -c -o "$RUNNER_TEMP/test-paired-upgrade" ./upgrade
           sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true HUI_TRC_UPGRADER_TEST="$RUNNER_TEMP/test-paired-upgrade" \
-            bash scripts/test-systemd-recovery.sh "$RUNNER_TEMP/hui-recovery-artifacts" trc bft-trc
+            bash scripts/test-systemd-recovery.sh "$RUNNER_TEMP/hui-recovery-artifacts" trc "${{ matrix.baseline }}"
 
       - name: Exercise active and stopped offline recovery
         if: matrix.state == 'active' || matrix.state == 'stopped'

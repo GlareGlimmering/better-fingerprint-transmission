@@ -39,6 +39,8 @@ def prepare(args):
     approved = json.loads(PIN.read_text(encoding="utf-8"))
     target = args.tag or approved["upstreamTag"]
     version = args.version or approved["version"]
+    if args.version is None and "-" not in version:
+        version += "-trc.1"
     if not VERSION.fullmatch(target) or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-(?:rc|trc)\.[1-9][0-9]*", version):
         raise ValueError("expected an official v2.x.y tag and a BFT Core prerelease version")
     base = approved["commit"]

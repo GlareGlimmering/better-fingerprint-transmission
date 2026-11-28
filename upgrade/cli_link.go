@@ -18,7 +18,7 @@ func validateCLILink(link, target string) error {
 	if err == nil && filepath.Clean(existing) == filepath.Clean(target) {
 		return nil
 	}
-	return fmt.Errorf("refusing to overwrite an existing unrelated hui command: %s", link)
+	return fmt.Errorf("refusing to overwrite an existing unrelated command: %s", link)
 }
 
 // EnsureCLILink keeps the public CLI pointing at the stable legacy binary path,
@@ -34,4 +34,29 @@ func EnsureCLILink(link, target string) error {
 		return err
 	}
 	return os.Symlink(target, link)
+}
+
+func pointsToProgram(link, program string) bool {
+	target, err := os.Readlink(link)
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(link), target)
+	}
+	return filepath.Clean(target) == program
+}
+
+func installBFTCommand(opts Options) error {
+	program := filepath.Join(opts.InstallDir, "h-ui")
+	if err := EnsureCLILink(opts.CLILinkPath, program); err != nil {
+		return fmt.Errorf("install bft command: %w", err)
+	}
+	legacy := filepath.Join(filepath.Dir(opts.CLILinkPath), "hui")
+	if legacy != opts.CLILinkPath && pointsToProgram(legacy, program) {
+		if err := os.Remove(legacy); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove the legacy BFT command %s: %w", legacy, err)
+		}
+	}
+	return nil
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## BFT v1.0.1 and v1.0.1-trc.4
+
+- Use the `bft` command for administration. Added `start`, `restart`, and `end`.
+- Build both releases from the same tested panel source and BFT Core v1.3.0.
+- Use the target installer's paired upgrade to switch the managed command link.
+  Keep its recovery snapshot until the new install is verified.
+
 ## v1.0.1-trc.2
 
 - Add fixed WireGuard UDP relays in Outbound Nodes, with create, edit, and delete controls.

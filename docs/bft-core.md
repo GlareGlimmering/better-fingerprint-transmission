@@ -29,13 +29,12 @@ capabilities in `HY2-PAIR.json`. Earlier releases retain their original assets.
 The installation path remains `/usr/local/h-ui/bin/hysteria-linux-amd64`.
 The `h-ui.service` unit, configuration keys and on-disk state are compatible.
 
-For the first transition from a release predating BFT Core, download the
+For the first transition to the `bft` command, download the
 installer from the **specific target BFT release** and run it with
-`--version <tag>`. This gives the old instance a new upgrade engine before
-it encounters the new asset name. On an active standard installation the
+`--version <tag>`. This runs the target release's upgrade engine. After success, the installer switches the command link to `bft`. On an active standard installation the
 upgrade engine performs paired preflight, snapshots the old state and replaces
 both components in one maintenance window. Keep the reported recovery snapshot.
-Subsequent explicit upgrades may use `sudo hui update <tag>`. The default
+Subsequent explicit upgrades may use `sudo bft update <tag>`. The default
 update channel remains Stable.
 
 See the release workflow for active and stopped recovery, first installation,

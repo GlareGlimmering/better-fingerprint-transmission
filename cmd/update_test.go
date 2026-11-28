@@ -2,14 +2,14 @@ package cmd
 
 import "testing"
 
-func TestHuiUpdateRetainsLegacyUpgradeCommand(t *testing.T) {
+func TestBFTUpdateUsesVerifiedUpgrade(t *testing.T) {
 	for _, name := range []string{"update", "upgrade"} {
 		command, _, err := rootCmd.Find([]string{name})
 		if err != nil || command != upgradeCmd {
 			t.Fatalf("%s does not resolve to verified upgrader: %v", name, err)
 		}
 	}
-	if rootCmd.Use != "hui" {
+	if rootCmd.Use != "bft" {
 		t.Fatalf("public CLI=%q", rootCmd.Use)
 	}
 }

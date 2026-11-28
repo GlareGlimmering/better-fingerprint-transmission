@@ -72,10 +72,17 @@ SH
   cmp "$unitfile" "$root/old-unit"
   [[ $(systemctl is-enabled "$unit") == "$boot_state" ]]
   [[ $(trc_fixture_account) == "$fixture_account" ]]
+  if [[ $old_product == BFT ]]; then
+    [[ -L /usr/local/bin/hui && ! -e /usr/local/bin/bft && ! -L /usr/local/bin/bft ]]
+  fi
   check_panel
   check_proxy "$artifacts/old-kernel"
 
   "${update[@]}"
+  if [[ $old_product == BFT ]]; then
+    [[ $(bft version) == "$("$artifacts/h-ui-linux-amd64" version)" ]]
+    [[ ! -e /usr/local/bin/hui && ! -L /usr/local/bin/hui ]]
+  fi
   cmp "$live/h-ui" "$artifacts/h-ui-linux-amd64"
   cmp "$live/bin/hysteria-linux-amd64" "$candidate_kernel"
   cmp "$unitfile" "$root/old-unit"

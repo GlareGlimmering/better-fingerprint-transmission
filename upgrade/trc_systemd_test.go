@@ -29,8 +29,8 @@ func TestTRCPairUpgradeOnDisposableSystemd(t *testing.T) {
 		t.Fatal("expected absolute path to verified release fixtures")
 	}
 	kernelAsset := pairKernelAsset
-	if os.Getenv("HUI_TRC_BASELINE") == "v1.0.1-trc.2" {
-		opts.CurrentVersion = "v1.0.1-trc.2"
+	if baseline := os.Getenv("HUI_TRC_BASELINE"); strings.HasPrefix(baseline, "v1.0.") {
+		opts.CurrentVersion = baseline
 		opts.RequirePair = true
 		panel := filepath.Join(assets, BinaryAsset)
 		output, err := DefaultDependencies().Command(panel, "version")
@@ -57,7 +57,7 @@ func TestTRCPairUpgradeOnDisposableSystemd(t *testing.T) {
 		{opts.CurrentVersion, sourceDir, []string{ChecksumAsset, pairManifestAsset}},
 		{opts.Version, assets, []string{ChecksumAsset, pairManifestAsset, BinaryAsset, kernelAsset}},
 	} {
-		release := releaseInfo{TagName: fixture.version, Prerelease: true}
+		release := releaseInfo{TagName: fixture.version, Prerelease: isPrereleaseTag(fixture.version)}
 		for _, name := range fixture.names {
 			path := filepath.Join(fixture.dir, name)
 			route := "/assets/" + fixture.version + "/" + name

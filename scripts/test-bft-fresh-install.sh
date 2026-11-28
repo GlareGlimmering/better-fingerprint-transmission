@@ -34,7 +34,23 @@ trap 'rm -f "$log"' EXIT
 bash "$artifacts/install.sh" --version "$target" >"$log" 2>&1
 grep -Fq 'BFT installed successfully' "$log"
 systemctl is-active --quiet h-ui.service
-[[ $(hui version) == "BFT version $target" ]]
+[[ $(bft version) == "BFT version $target" ]]
+[[ ! -e /usr/local/bin/hui && ! -L /usr/local/bin/hui ]]
+boot_state=$(systemctl is-enabled h-ui.service)
+bft end
+[[ $(systemctl show -p ActiveState --value h-ui.service) == inactive ]]
+bft start
+systemctl is-active --quiet h-ui.service
+pid=$(systemctl show -p MainPID --value h-ui.service)
+bft restart
+systemctl is-active --quiet h-ui.service
+new_pid=$(systemctl show -p MainPID --value h-ui.service)
+[[ $pid != 0 && $new_pid != 0 && $pid != "$new_pid" ]]
+[[ $(systemctl is-enabled h-ui.service) == "$boot_state" ]]
+for attempt in {1..40}; do
+  if command curl -fsS http://127.0.0.1:8000/ -o "$log" 2>/dev/null; then break; fi
+  sleep .25
+done
 cmp "$artifacts/bft-core-linux-amd64" /usr/local/h-ui/bin/hysteria-linux-amd64
 /usr/local/h-ui/bin/hysteria-linux-amd64 version --json | python3 -c 'import json,sys; assert json.load(sys.stdin)["product"] == "BFT Core"'
-command curl -fsS http://127.0.0.1:8000/ | grep -F '<div id="app"></div>'
+grep -Fq '<div id="app"></div>' "$log"

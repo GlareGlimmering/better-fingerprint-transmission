@@ -158,7 +158,7 @@ func TestPairPreflightCompiledArtifactsUpgradesWithMatchingInstalledKernel(t *te
 	f := newUpgradeFixture(t, health.URL)
 	f.opts.Version = pair.Panel.Version
 	f.opts.Prerelease = false // explicit version works with the default channel
-	if strings.Contains(pair.Panel.Version, "-trc.") && strings.HasPrefix(pair.Panel.Version, "v1.0.") {
+	if strings.HasPrefix(pair.Panel.Version, "v1.0.1") {
 		f.opts.CurrentVersion = "v1.0.0"
 		f.opts.RequirePair = true
 	} else if pair.Panel.Version == "v1.0.0" {

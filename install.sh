@@ -300,18 +300,23 @@ fresh_install() {
 }
 
 validate_cli_link() {
-  local link="/usr/local/bin/hui" target="${HUI_INSTALL_DIR}/h-ui"
+  local link="/usr/local/bin/bft" target="${HUI_INSTALL_DIR}/h-ui"
   if [[ -e "$link" || -L "$link" ]]; then
-    [[ -L "$link" && "$(readlink "$link")" == "$target" ]] || fail "refusing to overwrite an unrelated hui command: $link"
+    [[ -L "$link" && "$(readlink "$link")" == "$target" ]] || fail "refusing to overwrite an unrelated bft command: $link"
   fi
 }
 
 install_cli_link() {
-  local link="/usr/local/bin/hui" target="${HUI_INSTALL_DIR}/h-ui"
+  local link="/usr/local/bin/bft" target="${HUI_INSTALL_DIR}/h-ui"
   validate_cli_link
-  if [[ -L "$link" ]]; then return; fi
-  install -d -m 0755 /usr/local/bin
-  ln -s "$target" "$link" || fail "could not create hui command"
+  if [[ ! -L "$link" ]]; then
+    install -d -m 0755 /usr/local/bin
+    ln -s "$target" "$link" || fail "could not create bft command"
+  fi
+  local legacy="/usr/local/bin/hui"
+  if [[ -L "$legacy" && "$(readlink "$legacy")" == "$target" ]]; then
+    rm -- "$legacy" || fail "could not remove the old BFT command"
+  fi
 }
 
 upgrade_existing() {
@@ -417,7 +422,7 @@ HY2:     ${hy2_version:-unknown} (installed; activation follows the saved panel 
 Service: ${service_state:-unknown}
 
 Future upgrades:
-  sudo hui update
+  sudo bft update
   sudo /usr/local/h-ui/h-ui upgrade
 EOF
 }

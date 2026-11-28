@@ -79,7 +79,7 @@ func TestFreshStableInstallerWithRealAdministratorInitialization(t *testing.T) {
 	if err != nil || !strings.Contains(string(unit), "-p 8000") {
 		t.Fatalf("fresh unit: %v", err)
 	}
-	if target, err := os.Readlink(filepath.Join(dir, "usrbin", "hui")); err != nil || target != filepath.Join(installDir, "h-ui") {
-		t.Fatalf("hui link: %s %v", target, err)
+	if target, err := os.Readlink(filepath.Join(dir, "usrbin", "bft")); err != nil || target != filepath.Join(installDir, "h-ui") {
+		t.Fatalf("bft link: %s %v", target, err)
 	}
 }

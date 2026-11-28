@@ -16,7 +16,7 @@ case ${3:-stable} in
   v2-stable) old_version=v2.0.1 ;;
   bft-stable) old_version=v1.0.0 ;;
   trc.1) old_version=v2.3.1-trc.1 ;;
-  bft-trc) old_version=v1.0.1-trc.2 ;;
+  bft-trc) old_version=v1.0.1-trc.3 ;;
   *) echo "Unsupported recovery baseline: $3" >&2; exit 1 ;;
 esac
 artifacts=$(realpath "$1")
@@ -27,11 +27,11 @@ unit=better-hy2-recovery-test.service
 unitfile=/etc/systemd/system/$unit
 if [[ $2 == migration || $2 == trc ]]; then
   [[ ${GITHUB_ACTIONS:-} == true ]]
-  [[ ( $2 == migration && $old_version == v1.0.0 ) || ( $2 == trc && ( $old_version == v2.3.1-trc.1 || $old_version == v1.0.1-trc.2 ) ) ]]
+  [[ ( $2 == migration && $old_version == v1.0.0 ) || ( $2 == trc && ( $old_version == v2.3.1-trc.1 || $old_version == v1.0.1-trc.3 || ${3:-} == bft-stable ) ) ]]
   live=/usr/local/h-ui
   unit=h-ui.service
   unitfile=/etc/systemd/system/$unit
-  [[ ! -e $live && ! -e /var/lib/h-ui && ! -e /usr/local/bin/hui ]]
+  [[ ! -e $live && ! -e /var/lib/h-ui && ! -e /usr/local/bin/hui && ! -L /usr/local/bin/hui && ! -e /usr/local/bin/bft && ! -L /usr/local/bin/bft ]]
 fi
 if [[ -e $unitfile ]] || systemctl cat "$unit" >/dev/null 2>&1; then
   rmdir "$root"
@@ -197,9 +197,10 @@ systemctl start "$unit"
 check_panel
 check_proxy "$artifacts/old-kernel"
 if [[ $2 == trc ]]; then
+  if [[ ${3:-} == bft-* ]]; then ln -s "$live/h-ui" /usr/local/bin/hui; fi
   source "$(dirname "$0")/test-trc-maintenance.sh"
   exercise_trc_maintenance
-  if [[ ${3:-} == bft-trc ]]; then
+  if [[ ${3:-} == bft-* ]]; then
     source "$(dirname "$0")/test-udp-relay.sh"
     exercise_udp_relay
   fi
