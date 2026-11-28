@@ -1003,7 +1003,7 @@
             :label="$t('hysteria.outbounds')"
             name="outbounds"
           >
-            <Outbounds :outbounds="dataForm.outbounds" />
+            <Outbounds :outbounds="dataForm.outbounds" :relay-supported="routingStatus.udpRelay === true" />
           </el-tab-pane>
           <el-tab-pane :label="$t('hysteria.http')" name="http">
             <el-tooltip
@@ -1284,10 +1284,11 @@ import {
   listConfigApi,
   updateConfigsApi,
   beginHysteria2ConfigApplyApi,
-  getHysteria2ConfigApplyStatusApi,
+  waitForHysteria2Job,
   uploadCertFileApi,
 } from "@/api/config";
 import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
 import { describeHY2Kernel } from "@/utils/hy2-kernel";
 import { assignWith, deepCopy } from "@/utils/copy";
 import {
@@ -1565,18 +1566,6 @@ const configSaveError = ref("");
 let pageClosed = false;
 onBeforeUnmount(() => { pageClosed = true; });
 
-const waitForHysteria2Job = async (initial: Hysteria2ApplyResult) => {
-  let result = initial;
-  // Applying a configuration can include both a DNS-01 start and a rollback.
-  const deadline = Date.now() + 14 * 60_000;
-  while (!pageClosed && result.state === "pending" && Date.now() < deadline) {
-    await new Promise(resolve => window.setTimeout(resolve, 2_000));
-    if (pageClosed) break;
-    ({ data: result } = await getHysteria2ConfigApplyStatusApi(result.id));
-  }
-  return result;
-};
-
 const submitForm = async () => {
   if (savingConfig.value || state.lifecycleLoading) return;
   if (!await dataFormRef.value.validate().catch(() => false) ||
@@ -1602,7 +1591,7 @@ const submitForm = async () => {
     if (pageClosed) return;
     awaitingResult = true;
     const { data: job } = await beginHysteria2ConfigApplyApi(params);
-    const result = await waitForHysteria2Job(job);
+    const result = await waitForHysteria2Job(job, () => pageClosed);
     if (pageClosed) return;
     if (result.state === "pending") {
       configSaveError.value = t("hysteria.configResultUnknown");
@@ -1709,7 +1698,7 @@ const handleLifecycleAction = async (
     const { data: job } = await begin();
     let result: Hysteria2ApplyResult;
     try {
-      result = await waitForHysteria2Job(job);
+      result = await waitForHysteria2Job(job, () => pageClosed);
     } catch {
       if (!pageClosed) ElMessage.error(t("hysteria.lifecycleResultUnknown"));
       return;
@@ -1769,6 +1758,16 @@ const uploadCertFile = async (params: UploadRequestOptions) => {
     /* empty */
   }
 };
+
+const route = useRoute();
+watch(() => route.query.section, section => {
+  if (section === "outbounds") {
+    state.activeName = "outbounds";
+    if (!state.expandedGroups.includes("advancedRules")) {
+      state.expandedGroups.push("advancedRules");
+    }
+  }
+}, { immediate: true });
 
 onMounted(() => {
   void setConfig().catch(() => {});

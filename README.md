@@ -23,4 +23,4 @@ The panel listens on `http://127.0.0.1:8000`. Use an SSH local forward for initi
 | RC | `v1.0.1-rc.1` | Panel acceptance testing |
 | TRC | `v1.0.1-trc.1` | Explicit installation of paired transport candidates |
 
-The first stable release uses the panel snapshot and exact transport binary from the v2.4.2 baseline. Assets include the panel, transport runtime, installer, manifest, and SHA-256 checksums. See [source and license notices](THIRD_PARTY_NOTICES.md) for provenance.
+Each release includes the panel, its paired transport runtime, an installer, a manifest, and SHA-256 checksums. See [third-party notices](THIRD_PARTY_NOTICES.md) for component attribution and licensing.

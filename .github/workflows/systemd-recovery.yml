@@ -28,8 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { state: active, baseline: v2.4.2 }
-          - { state: stopped, baseline: v2.4.2 }
+          - { state: active, baseline: bft-stable }
+          - { state: stopped, baseline: bft-stable }
     env:
       PANEL_TEST_VERSION: v2.0.2-rc.1
     steps:
@@ -110,10 +110,10 @@ jobs:
       - name: Fetch and verify the rollback fixtures
         working-directory: ${{ runner.temp }}/hui-recovery-artifacts
         run: |
-          base=https://github.com/GlareGlimmering/better-hy2/releases/download/v2.4.2
+          base=https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v1.0.0
           curl -fsSL --retry 3 -o old-panel "$base/h-ui-linux-amd64"
           curl -fsSL --retry 3 -o old-kernel "$base/hysteria-linux-amd64"
-          panel_hash=9192a2adb550d416e4edf00c0e70f54c4ee55ebcd9175701a914320903d7df1c
+          panel_hash=f4518ec0297b496fd81c5dc1b3e829de95b93d801a5e8a7eef00490ee07b63bc
           kernel_hash=35eb09003de3026294f5f963474163d78600a3f12c546cbeab81dafe16f4baa9
           if [[ -f SHA256SUMS ]]; then
             sha256sum --check SHA256SUMS

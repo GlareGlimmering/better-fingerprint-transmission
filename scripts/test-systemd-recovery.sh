@@ -14,7 +14,7 @@ case ${3:-stable} in
   rc.4) old_version=v1.1.0-rc.4 ;;
   rc.7) old_version=v1.1.0-rc.7 ;;
   v2-stable) old_version=v2.0.1 ;;
-  v2.4.2) old_version=v2.4.2 ;;
+  bft-stable) old_version=v1.0.0 ;;
   trc.1) old_version=v2.3.1-trc.1 ;;
   *) echo "Unsupported recovery baseline: $3" >&2; exit 1 ;;
 esac
@@ -36,6 +36,8 @@ if [[ -e $unitfile ]] || systemctl cat "$unit" >/dev/null 2>&1; then
   rmdir "$root"
   exit 1
 fi
+old_product='Better HY2'
+if [[ ${3:-} == bft-stable ]]; then old_product=BFT; fi
 client=
 echo_server=
 panel_origin=http://127.0.0.1:8000
@@ -156,7 +158,7 @@ EOF
 fi
 systemctl daemon-reload
 install_pair "$artifacts/old-panel" "$artifacts/old-kernel"
-[[ $("$live/h-ui" version) == "Better HY2 version $old_version" ]]
+[[ $("$live/h-ui" version) == "$old_product version $old_version" ]]
 (cd "$live" && HUI_DATA="$live/" ./h-ui reset >"$root/reset.log")
 python3 - "$live/data/h_ui.db" "$root" "$panel_path" <<'PY'
 import sqlite3
@@ -280,6 +282,12 @@ for path in ("capabilities", "traffic/batch"):
         assert f"account:{account_id}" in result["users"]
 PY
 
+if [[ ${3:-} == bft-stable && $2 == active ]]; then
+  "$artifacts/hysteria-linux-amd64" version --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["udpRelay"] == 1'
+  source "$(dirname "$0")/test-udp-relay.sh"
+  exercise_udp_relay
+fi
+
 systemctl stop "$unit"
 # Inject a real systemd start failure after the candidate has migrated SQLite.
 printf '\n[Service]\nExecStartPost=/bin/false\n' >>"$unitfile"
@@ -290,7 +298,7 @@ if systemctl start "$unit"; then
 fi
 restore "$2"
 panel_origin=http://127.0.0.1:8000
-[[ $("$live/h-ui" version) == "Better HY2 version $old_version" ]]
+[[ $("$live/h-ui" version) == "$old_product version $old_version" ]]
 cmp "$live/bin/hysteria-linux-amd64" "$artifacts/old-kernel"
 if [[ $2 == active ]]; then
   systemctl is-enabled --quiet "$unit"
