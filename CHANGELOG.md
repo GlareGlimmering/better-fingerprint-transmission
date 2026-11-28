@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.1-trc.1
+## v1.0.1-trc.2
 
 - Add fixed WireGuard UDP relays in Outbound Nodes, with create, edit, and delete controls.
 - Bind a dedicated relay account to one configured IPv4 address and UDP port. The transport rejects mismatched destinations and TCP requests for that account.
