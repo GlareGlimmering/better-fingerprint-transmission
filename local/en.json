@@ -1,0 +1,15 @@
+{
+  "menu": {
+    "recommend_os": "Recommended OS",
+    "description": "Description: Quick Installation of BFT",
+    "author": "Author",
+    "install_hui_systemd": "Install BFT (systemd)",
+    "upgrade_h_ui_systemd": "Upgrade BFT (systemd)",
+    "uninstall_h_ui_systemd": "Uninstall BFT (systemd)",
+    "install_h_ui_docker": "Install BFT (Docker)",
+    "upgrade_h_ui_docker": "Upgrade BFT (Docker)",
+    "uninstall_h_ui_docker": "Uninstall BFT (Docker)",
+    "ssh_local_port_forwarding": "SSH local port forwarding (Invalid after restarting the server)",
+    "reset_sysadmin": "Reset sysadmin username and password"
+  }
+}

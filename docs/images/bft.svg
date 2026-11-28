@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 570 140" role="img" aria-labelledby="title">
+  <title id="title">Better Fingerprint Transmission</title>
+  <rect width="570" height="140" rx="24" fill="#0c1d27"/>
+  <g transform="translate(15 13)"><rect width="112" height="112" rx="26" fill="#112c39"/><path d="M29 56a19 19 0 0 1 38 0v7c0 13 9 24 21 27M18 58a30 30 0 0 1 60 0v5c0 7 4 12 10 14M40 57a8 8 0 0 1 16 0v10c0 13 4 23 12 32M44 72c0 11 4 22 9 29M31 70c0 11 2 19 6 25" fill="none" stroke="#74e6d5" stroke-width="5.5" stroke-linecap="round"/><g fill="#fff"><circle cx="89" cy="62" r="3.5"/><circle cx="89" cy="77" r="3.5"/><circle cx="89" cy="90" r="3.5"/></g></g>
+  <g fill="#f3f9fb" font-family="system-ui, sans-serif" font-weight="680" font-size="32">
+    <text x="151" y="62">Better Fingerprint</text>
+    <text x="151" y="105">Transmission</text>
+  </g>
+</svg>

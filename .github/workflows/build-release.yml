@@ -1,0 +1,339 @@
+name: BFT build and release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "feature/**"
+      - "feat/**"
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+env:
+  BINARY_NAME: h-ui-linux-amd64
+
+jobs:
+  build:
+    name: Test and build Linux AMD64
+    runs-on: ubuntu-latest
+    outputs:
+      release-tag: ${{ steps.release-tag.outputs.tag }}
+      is-release-tag: ${{ steps.release-tag.outputs.match }}
+      is-paired-tag: ${{ steps.release-tag.outputs.paired }}
+      is-prerelease-tag: ${{ steps.release-tag.outputs.prerelease }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag
+        id: release-tag
+        shell: bash
+        run: |
+          release_tag=""
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            release_tag="$GITHUB_REF_NAME"
+          fi
+          if [[ -n "$release_tag" ]]; then
+            echo "tag=$release_tag" >> "$GITHUB_OUTPUT"
+            core='(0|[1-9][0-9]*)'
+            if [[ "$release_tag" =~ ^v$core\.$core\.$core(-(rc|trc)\.$core)?$ ]]; then
+              echo "match=true" >> "$GITHUB_OUTPUT"
+              echo "paired=true" >> "$GITHUB_OUTPUT"
+              if [[ "$release_tag" == *-* ]]; then prerelease=true; else prerelease=false; fi
+              echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+            else
+              echo "Invalid release tag: $release_tag" >&2
+              exit 1
+            fi
+          else
+            echo "match=false" >> "${GITHUB_OUTPUT}"
+            echo "prerelease=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Set up Go from go.mod
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Set up Node.js from frontend/package.json
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/package.json
+          package-manager-cache: false
+
+      - name: Set up pnpm from frontend/package.json
+        uses: pnpm/action-setup@v6.1.0
+        with:
+          package_json_file: frontend/package.json
+          cache: true
+          cache_dependency_path: frontend/pnpm-lock.yaml
+          run_install: false
+
+      - name: Report tool versions
+        run: |
+          go version
+          node --version
+          pnpm --version
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: pnpm run test:unit
+
+      - name: Check frontend types
+        working-directory: frontend
+        run: pnpm exec vue-tsc --noEmit
+
+      - name: Build production frontend
+        working-directory: frontend
+        run: pnpm run build:prod
+
+      - name: Verify production frontend output
+        shell: bash
+        run: |
+          test -s frontend/dist/index.html
+          test -d frontend/dist/assets
+          grep -Fq '<div id="app"></div>' frontend/dist/index.html
+
+      - name: Verify embedded frontend asset graph
+        run: go test ./frontend -run 'Test(ProductionFrontendIsEmbedded|EmbeddedProductionAssetReferences|EmbeddedUnderscoreChunksAreServed|AssetReferenceValidationDetectsMissingUnderscoreChunk)$' -count=1
+
+      - name: Run Go tests
+        run: go test ./...
+
+      - name: Build static Linux AMD64 binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        shell: bash
+        run: |
+          mkdir -p build
+          build_version="dev-${GITHUB_SHA::12}"
+          release_tag="${{ steps.release-tag.outputs.tag }}"
+          if [[ -n "$release_tag" ]]; then
+            build_version="$release_tag"
+          fi
+          source="$PWD"
+          if [[ "${{ steps.release-tag.outputs.paired }}" == "true" ]]; then
+            source="$RUNNER_TEMP/hui-release-source"
+            git clone --no-hardlinks --local . "$source"
+            git -C "$source" checkout --detach "$(git rev-parse HEAD)"
+            mkdir -p "$source/frontend/dist"
+            cp -a frontend/dist/. "$source/frontend/dist/"
+            test -z "$(git -C "$source" status --porcelain)"
+          fi
+          binary="$PWD/build/$BINARY_NAME"
+          (
+            cd "$source"
+            go build -trimpath -ldflags="-s -w -X h-ui/model/constant.Version=$build_version" -o "$binary" .
+          )
+          if [[ "${{ steps.release-tag.outputs.paired }}" == "true" ]]; then
+            go version -m "$binary" > "$RUNNER_TEMP/hui-build-info"
+            grep -F "vcs.revision=$(git rev-parse HEAD)" "$RUNNER_TEMP/hui-build-info"
+            grep -F 'vcs.modified=false' "$RUNNER_TEMP/hui-build-info"
+          fi
+          chmod +x "build/${BINARY_NAME}"
+          cp install.sh build/install.sh
+          chmod +x build/install.sh
+          printf '%s\n' "${build_version}" > build/EXPECTED_VERSION
+
+      - name: Verify binary and embedded frontend
+        shell: bash
+        run: |
+          file "build/${BINARY_NAME}" | tee build/file-info.txt
+          grep -Fq 'ELF 64-bit' build/file-info.txt
+          grep -Fq 'statically linked' build/file-info.txt
+          test "$(build/${BINARY_NAME} version)" = "BFT version $(cat build/EXPECTED_VERSION)"
+          grep -aFq '<div id="app"></div>' "build/${BINARY_NAME}"
+          while IFS= read -r asset_path; do
+            embedded_path="${asset_path#frontend/}"
+            grep -aFq "${embedded_path}" "build/${BINARY_NAME}"
+          done < <(find frontend/dist/assets -type f -name '_*' -print)
+
+      - name: Exercise uninstall on the disposable systemd runner
+        if: steps.release-tag.outputs.paired == 'true'
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT bash scripts/test-systemd-uninstall.sh "$PWD/build/$BINARY_NAME"
+
+      - name: Refuse environment-specific release contamination
+        shell: bash
+        run: |
+          known_node="$(printf 'TM_NET_%s' '1')"
+          known_domain="$(printf 'host.%s%s.com' 'crosscloud' 'connect')"
+          if grep -aEiq "${known_node}|${known_domain}" "build/${BINARY_NAME}"; then
+            echo "Environment-specific outbound data is present in the release binary" >&2
+            exit 1
+          fi
+
+      - name: Generate SHA-256 checksum
+        working-directory: build
+        shell: bash
+        run: |
+          sha256sum "${BINARY_NAME}" install.sh > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Read the approved kernel pin
+        if: steps.release-tag.outputs.paired == 'true'
+        id: kernel-pin
+        run: |
+          jq -r '"commit=\(.commit)", "version=\(.version)", "sha256=\(.sha256)", "asset-release=\(.assetRelease // "")"' model/constant/hy2-pair.json >> "$GITHUB_OUTPUT"
+
+      - name: Check out the paired kernel
+        if: steps.release-tag.outputs.paired == 'true' && steps.kernel-pin.outputs.asset-release == ''
+        uses: actions/checkout@v7
+        with:
+          repository: GlareGlimmering/hysteria
+          ref: ${{ steps.kernel-pin.outputs.commit }}
+          path: kernel-source
+          persist-credentials: false
+
+      - name: Set up the kernel Go toolchain
+        if: steps.release-tag.outputs.paired == 'true' && steps.kernel-pin.outputs.asset-release == ''
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: kernel-source/app/go.mod
+          cache: false
+
+      - name: Verify and package the paired release assets
+        if: steps.release-tag.outputs.paired == 'true'
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+          KERNEL_VERSION: ${{ steps.kernel-pin.outputs.version }}
+          KERNEL_COMMIT: ${{ steps.kernel-pin.outputs.commit }}
+          KERNEL_ASSET_RELEASE: ${{ steps.kernel-pin.outputs.asset-release }}
+          KERNEL_SHA256: ${{ steps.kernel-pin.outputs.sha256 }}
+          PANEL_VERSION: ${{ steps.release-tag.outputs.tag }}
+        shell: bash
+        run: |
+          export PANEL_SHA=$(git rev-parse HEAD)
+          if [[ -n "$KERNEL_ASSET_RELEASE" ]]; then
+            [[ "$KERNEL_ASSET_RELEASE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+            curl -fsSL --retry 3 -o build/hysteria-linux-amd64 \
+              "https://github.com/GlareGlimmering/better-hy2/releases/download/$KERNEL_ASSET_RELEASE/hysteria-linux-amd64"
+          else
+            test "$(git -C kernel-source rev-parse HEAD)" = "$KERNEL_COMMIT"
+            (
+              cd kernel-source
+              go build -buildvcs=false -trimpath -ldflags="-X github.com/apernet/hysteria/app/v2/cmd.appVersion=$KERNEL_VERSION -X github.com/apernet/hysteria/app/v2/cmd.appCommit=$KERNEL_COMMIT" -o ../build/hysteria-linux-amd64 ./app
+            )
+          fi
+          printf '%s  %s\n' "$KERNEL_SHA256" build/hysteria-linux-amd64 | sha256sum --check
+          chmod 0755 build/hysteria-linux-amd64
+          build/hysteria-linux-amd64 version --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["acmeDNSWorker"] == 1'
+          python3 scripts/write-pair-manifest.py build "$PANEL_VERSION" "$PANEL_SHA" "$KERNEL_VERSION" "$KERNEL_COMMIT"
+          HUI_PAIR_TEST_PANEL="$PWD/build/h-ui-linux-amd64" \
+          HUI_PAIR_TEST_KERNEL="$PWD/build/hysteria-linux-amd64" \
+          HUI_PAIR_TEST_PANEL_VERSION="$PANEL_VERSION" \
+          HUI_PAIR_TEST_PANEL_COMMIT="$PANEL_SHA" \
+          HUI_PAIR_TEST_KERNEL_COMMIT="$KERNEL_COMMIT" \
+          go test ./upgrade -run '^TestPairPreflightCompiledArtifacts(UpgradesWithMatchingInstalledKernel)?$' -count=1 -v
+          cd build
+          files=(h-ui-linux-amd64 hysteria-linux-amd64 HY2-PAIR.json install.sh)
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: h-ui-linux-amd64-${{ github.sha }}
+          path: |
+            build/h-ui-linux-amd64
+            build/SHA256SUMS
+            build/install.sh
+            build/hysteria-linux-amd64
+            build/HY2-PAIR.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  paired-recovery:
+    needs: build
+    if: needs.build.outputs.is-paired-tag == 'true'
+    uses: ./.github/workflows/systemd-recovery.yml
+    with:
+      artifact: h-ui-linux-amd64-${{ github.sha }}
+
+  release:
+    name: Publish GitHub Release
+    needs: [build, paired-recovery]
+    if: >-
+      always() && needs.build.result == 'success' &&
+      needs.build.outputs.is-release-tag == 'true' &&
+      (needs.build.outputs.is-paired-tag != 'true' || needs.paired-recovery.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.build.outputs.release-tag }}
+
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.build.outputs.release-tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download verified build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: h-ui-linux-amd64-${{ github.sha }}
+          path: release-assets
+
+      - name: Verify downloaded checksum
+        working-directory: release-assets
+        run: sha256sum --check SHA256SUMS
+
+      - name: Refuse to overwrite an existing Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            echo "Release ${RELEASE_TAG} already exists; refusing to overwrite it." >&2
+            exit 1
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          release_title="BFT ${RELEASE_TAG}"
+          release_args=(
+            "${RELEASE_TAG}"
+            "release-assets/${BINARY_NAME}"
+            "release-assets/SHA256SUMS"
+            --verify-tag
+            --title "${release_title}"
+          )
+          if [[ "${{ needs.build.outputs.is-paired-tag }}" == "true" ]]; then
+            release_args+=("release-assets/hysteria-linux-amd64" "release-assets/HY2-PAIR.json")
+          fi
+          release_args+=("release-assets/install.sh")
+          if [[ "${{ needs.build.outputs.is-prerelease-tag }}" == "true" ]]; then
+            release_args+=(--prerelease --latest=false --notes-from-tag)
+          else
+            release_args+=(--latest --notes-from-tag)
+          fi
+          gh release create "${release_args[@]}"

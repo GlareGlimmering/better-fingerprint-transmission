@@ -1,0 +1,128 @@
+name: BFT systemd recovery integration
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        required: true
+        type: string
+  push:
+    branches:
+      - feat/account-bandwidth-controls
+    paths:
+      - '.github/workflows/systemd-recovery.yml'
+      - 'scripts/test-systemd-recovery.sh'
+      - 'scripts/test-cross-generation-migration.sh'
+      - 'scripts/write-pair-manifest.py'
+      - 'scripts/test-panel-admin-migration.py'
+      - 'scripts/test-auth-isolation.py'
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { state: active, baseline: v2.4.2 }
+          - { state: stopped, baseline: v2.4.2 }
+    env:
+      PANEL_TEST_VERSION: v2.0.2-rc.1
+    steps:
+      - name: Require a real systemd VM
+        run: |
+          test "$(cat /proc/1/comm)" = systemd
+          sudo -n systemctl show --property=SystemState
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the approved kernel pin
+        if: inputs.artifact == ''
+        id: kernel-pin
+        run: |
+          jq -r '"commit=\(.commit)", "version=\(.version)", "sha256=\(.sha256)"' model/constant/hy2-pair.json >> "$GITHUB_OUTPUT"
+
+      - if: inputs.artifact == ''
+        uses: actions/checkout@v7
+        with:
+          repository: GlareGlimmering/hysteria
+          ref: ${{ steps.kernel-pin.outputs.commit }}
+          path: kernel-source
+          persist-credentials: false
+      - if: inputs.artifact == ''
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: kernel-source/app/go.mod
+          cache: false
+      - if: inputs.artifact == ''
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/package.json
+          package-manager-cache: false
+      - if: inputs.artifact == ''
+        uses: pnpm/action-setup@v6.1.0
+        with:
+          package_json_file: frontend/package.json
+          run_install: false
+
+      - name: Build the candidate pair
+        if: inputs.artifact == ''
+        env:
+          KERNEL_SHA: ${{ steps.kernel-pin.outputs.commit }}
+          KERNEL_VERSION: ${{ steps.kernel-pin.outputs.version }}
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend run build:prod
+          git restore -- frontend/src/types/auto-imports.d.ts frontend/src/types/components.d.ts
+          artifacts="$RUNNER_TEMP/hui-recovery-artifacts"
+          mkdir "$artifacts"
+          mv kernel-source "$RUNNER_TEMP/kernel-source"
+          go build -trimpath -ldflags="-X h-ui/model/constant.Version=$PANEL_TEST_VERSION" -o "$artifacts/h-ui-linux-amd64" .
+          (
+            cd "$RUNNER_TEMP/kernel-source"
+            test "$(git rev-parse HEAD)" = "$KERNEL_SHA"
+            go build -buildvcs=false -trimpath -ldflags="-X github.com/apernet/hysteria/app/v2/cmd.appVersion=$KERNEL_VERSION -X github.com/apernet/hysteria/app/v2/cmd.appCommit=$KERNEL_SHA" -o "$artifacts/hysteria-linux-amd64" ./app
+          )
+          python3 scripts/write-pair-manifest.py "$artifacts" "$PANEL_TEST_VERSION" "$GITHUB_SHA" "$KERNEL_VERSION" "$KERNEL_SHA"
+          (cd "$artifacts" && sha256sum h-ui-linux-amd64 hysteria-linux-amd64 HY2-PAIR.json > SHA256SUMS)
+          HUI_PAIR_TEST_PANEL="$artifacts/h-ui-linux-amd64" \
+          HUI_PAIR_TEST_KERNEL="$artifacts/hysteria-linux-amd64" \
+          HUI_PAIR_TEST_PANEL_VERSION="$PANEL_TEST_VERSION" \
+          HUI_PAIR_TEST_PANEL_COMMIT="$GITHUB_SHA" \
+          HUI_PAIR_TEST_KERNEL_COMMIT="$KERNEL_SHA" \
+          go test ./upgrade -run '^TestPairPreflightCompiledArtifacts$' -count=1 -v
+
+      - name: Download the exact release candidates
+        if: inputs.artifact != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ runner.temp }}/hui-recovery-artifacts
+
+      - name: Fetch and verify the rollback fixtures
+        working-directory: ${{ runner.temp }}/hui-recovery-artifacts
+        run: |
+          base=https://github.com/GlareGlimmering/better-hy2/releases/download/v2.4.2
+          curl -fsSL --retry 3 -o old-panel "$base/h-ui-linux-amd64"
+          curl -fsSL --retry 3 -o old-kernel "$base/hysteria-linux-amd64"
+          panel_hash=9192a2adb550d416e4edf00c0e70f54c4ee55ebcd9175701a914320903d7df1c
+          kernel_hash=35eb09003de3026294f5f963474163d78600a3f12c546cbeab81dafe16f4baa9
+          if [[ -f SHA256SUMS ]]; then
+            sha256sum --check SHA256SUMS
+          else
+            sha256sum h-ui-linux-amd64 hysteria-linux-amd64 > SHA256SUMS
+          fi
+          printf '%s  %s\n' "$panel_hash" old-panel "$kernel_hash" old-kernel >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+          chmod 0755 old-panel old-kernel h-ui-linux-amd64 hysteria-linux-amd64
+
+      - name: Exercise offline recovery
+        run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true bash scripts/test-systemd-recovery.sh "$RUNNER_TEMP/hui-recovery-artifacts" "${{ matrix.state }}" "${{ matrix.baseline }}"

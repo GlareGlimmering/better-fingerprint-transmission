@@ -1,0 +1,24 @@
+// 全局SCSS变量
+
+:root {
+  --hui-radius-sm: 8px;
+  --hui-radius-md: 12px;
+  --hui-radius-lg: 14px;
+  --hui-space-sm: 10px;
+  --hui-space-md: 16px;
+  --hui-space-lg: 20px;
+  --hui-control-height: 36px;
+  --hui-header-height: 60px;
+  --hui-sidebar-rail: 64px;
+  --hui-page-gutter: clamp(18px, 3vw, 40px);
+  --hui-canvas: #f5f7fb;
+  --hui-surface: #fff;
+  --hui-border: #e2e8f0;
+  --hui-ink: #142136;
+  --hui-muted: #536279;
+  --hui-hover: #eef3fa;
+  --hui-accent-soft: color-mix(in srgb, var(--el-color-primary) 12%, var(--hui-surface));
+  --hui-accent-ink: #214a85;
+}
+
+$sideBarWidth: 226px;
