@@ -295,8 +295,8 @@ fresh_install() {
   mv -f "$staged" "${HUI_INSTALL_DIR}/h-ui"
   install_systemd_unit
   systemctl restart "$HUI_SERVICE" || fail "h-ui service failed to start"
-  systemctl is-active --quiet "$HUI_SERVICE" || fail "h-ui service is not active"
   panel_health_check || fail "h-ui started but the panel or its frontend entry asset failed the HTTP health check"
+  systemctl is-active --quiet "$HUI_SERVICE" || fail "h-ui service is not active after the panel health check"
 }
 
 validate_cli_link() {

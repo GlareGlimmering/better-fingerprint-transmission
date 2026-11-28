@@ -1,6 +1,6 @@
 # Changelog
 
-## BFT v1.0.1 and v1.0.1-trc.4
+## BFT v1.0.2 and v1.0.2-trc.1
 
 - Use the `bft` command for administration. Added `start`, `restart`, and `end`.
 - Build both releases from the same tested panel source and BFT Core v1.3.0.
