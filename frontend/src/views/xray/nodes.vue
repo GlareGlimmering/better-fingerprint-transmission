@@ -5,8 +5,8 @@
     </header>
     <FixedUDPRelays :drawer-size="width <= 767 ? '100%' : '560px'" />
     <el-collapse v-model="expanded">
-      <el-collapse-item :title="$t('xray.legacyNodes')" name="legacy">
-        <LegacyNodes v-if="expanded.includes('legacy')" />
+      <el-collapse-item :title="$t('xray.standardRoutes')" name="standard">
+        <StandardRoutes v-if="expanded.includes('standard')" />
       </el-collapse-item>
     </el-collapse>
   </div>
@@ -16,7 +16,7 @@
 import { useWindowSize } from "@vueuse/core";
 import FixedUDPRelays from "./fixed-udp-relays.vue";
 
-const LegacyNodes = defineAsyncComponent(() => import("./index.vue"));
+const StandardRoutes = defineAsyncComponent(() => import("./index.vue"));
 const { width } = useWindowSize();
 const expanded = ref<string[]>([]);
 </script>

@@ -95,7 +95,7 @@ test("Xray install is a single action and node edits keep applying automatically
 test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => {
   const relay = readFileSync(new URL("../src/views/xray/fixed-udp-relays.vue", import.meta.url), "utf8");
   const nodes = readFileSync(new URL("../src/views/xray/nodes.vue", import.meta.url), "utf8");
-  assert.match(nodes, /<FixedUDPRelays[\s\S]*<LegacyNodes v-if="expanded.includes\('legacy'\)"/);
+  assert.match(nodes, /<FixedUDPRelays[\s\S]*xray\.standardRoutes[\s\S]*<StandardRoutes v-if="expanded.includes\('standard'\)"/);
   assert.doesNotMatch(nodes, /getXrayStatusApi|installXrayApi|editor\.uuid/);
   assert.match(relay, /inventory\?\.legacyAdapterAccounts/);
   assert.match(relay, /!inventory\?\.supported \|\| loading/);

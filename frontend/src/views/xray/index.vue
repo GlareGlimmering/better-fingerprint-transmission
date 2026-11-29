@@ -1,7 +1,7 @@
 <template>
   <div class="hui-page hui-workspace xray-page">
     <header class="hui-page-heading">
-      <h2>{{ $t("xray.legacyNodes") }}</h2>
+      <h2>{{ $t("xray.standardRoutes") }}</h2>
       <el-button type="primary" @click="openCreate">+ {{ $t("xray.addOutbound") }}</el-button>
     </header>
     <el-card shadow="never" class="hui-panel section-card">
