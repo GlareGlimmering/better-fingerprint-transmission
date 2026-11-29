@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"h-ui/dao"
 	"h-ui/model/bo"
+	"h-ui/model/constant"
 	"h-ui/model/entity"
 	"h-ui/util"
 )
@@ -23,8 +24,15 @@ type FixedUDPRelay struct {
 }
 
 type FixedUDPRelayInventory struct {
-	Supported bool            `json:"supported"`
-	Relays    []FixedUDPRelay `json:"relays"`
+	Supported                bool                 `json:"supported"`
+	Relays                   []FixedUDPRelay      `json:"relays"`
+	LegacyAdapterAccounts    []legacyRelayAccount `json:"legacyAdapterAccounts"`
+	LegacyAdapterCheckFailed bool                 `json:"legacyAdapterCheckFailed"`
+}
+
+type legacyRelayAccount struct {
+	Username string `json:"username"`
+	Outbound string `json:"outbound"`
 }
 
 func ListFixedUDPRelays() (FixedUDPRelayInventory, error) {
@@ -41,7 +49,41 @@ func ListFixedUDPRelays() (FixedUDPRelayInventory, error) {
 			list.Relays = append(list.Relays, FixedUDPRelay{Name: *entry.Name, Addr: entry.UDPRelay.Addr})
 		}
 	}
+	list.LegacyAdapterAccounts, err = listLegacyRelayAccounts()
+	list.LegacyAdapterCheckFailed = err != nil
 	return list, nil
+}
+
+func listLegacyRelayAccounts() ([]legacyRelayAccount, error) {
+	settings, err := loadXraySettings(constant.XrayActiveConfig)
+	if err != nil {
+		return nil, err
+	}
+	if len(settings.Outbounds) == 0 {
+		return nil, nil
+	}
+	accounts, err := dao.ListAccount("role = ?", "user")
+	if err != nil {
+		return nil, err
+	}
+	return legacyRelayAccounts(settings, accounts), nil
+}
+
+func legacyRelayAccounts(settings bo.XraySettings, accounts []entity.Account) []legacyRelayAccount {
+	adapters := make(map[string]bool)
+	for _, node := range settings.Outbounds {
+		if node.Protocol == "vless" || node.Protocol == "http" {
+			adapters[strings.ToLower(node.Name)] = true
+		}
+	}
+	var result []legacyRelayAccount
+	for _, account := range accounts {
+		binding := AccountOutbound(account)
+		if account.Username != nil && adapters[strings.ToLower(binding)] {
+			result = append(result, legacyRelayAccount{Username: *account.Username, Outbound: binding})
+		}
+	}
+	return result
 }
 
 // ChangeFixedUDPRelay adds a relay when previous is empty and removes it when next is nil.

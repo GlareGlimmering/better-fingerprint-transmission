@@ -12,6 +12,15 @@
       <el-button link type="primary" @click="load">{{ $t("common.refresh") }}</el-button>
     </el-alert>
     <el-alert v-else-if="inventory && !inventory.supported" type="info" :closable="false" :title="$t('xray.relayUnsupported')" />
+    <el-alert v-if="inventory?.legacyAdapterCheckFailed" type="warning" :closable="false" :title="$t('xray.legacyAccountCheckFailed')" />
+    <el-alert v-else-if="inventory?.legacyAdapterAccounts?.length" type="warning" :closable="false" :title="$t('xray.legacyAccountReview')">
+      <ul class="max-h-32 overflow-y-auto">
+        <li v-for="account in inventory.legacyAdapterAccounts" :key="account.username">
+          {{ account.username }} · {{ account.outbound }}
+        </li>
+      </ul>
+      <router-link :to="{ name: 'AccountList' }">{{ $t("route.accountList") }}</router-link>
+    </el-alert>
     <el-alert v-if="!visible && saveError" type="error" :closable="false" :title="saveError" />
     <el-table v-loading="loading" :data="inventory?.relays ?? []" class="hui-table">
       <el-table-column prop="name" :label="$t('xray.name')" min-width="120" show-overflow-tooltip />
@@ -60,6 +69,7 @@ import {
   updateFixedUDPRelayApi,
   waitForHysteria2Job,
   type FixedUDPRelay,
+  type FixedUDPRelayInventory,
   type Hysteria2ApplyResult,
 } from "@/api/config";
 
@@ -67,7 +77,7 @@ defineProps<{ drawerSize: string }>();
 
 const { t } = useI18n();
 const previousName = ref("");
-const inventory = ref<{ supported: boolean; relays: FixedUDPRelay[] }>();
+const inventory = ref<FixedUDPRelayInventory>();
 const loading = ref(false);
 const loadFailed = ref(false);
 const visible = ref(false);

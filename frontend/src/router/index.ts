@@ -129,7 +129,7 @@ export const asyncRoutes: any[] = [
     children: [
       {
         path: "outbound",
-        component: "xray/index",
+        component: "xray/nodes",
         name: "XrayOutbound",
         meta: { title: "xrayOutbound", icon: "setting", roles: ["admin"] },
       },

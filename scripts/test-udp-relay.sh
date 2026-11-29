@@ -1,14 +1,15 @@
 # Sourced by the disposable systemd test after the candidate starts.
 exercise_udp_relay() {
-  python3 - "$root" "$panel_origin$panel_path" <<'PY'
+  python3 - "$root" "$panel_origin$panel_path" "$live" <<'PY'
 import json
 from pathlib import Path
 import re
+import sqlite3
 import sys
 import time
 import urllib.request
 
-root, origin = sys.argv[1:]
+root, origin, live = sys.argv[1:]
 output = (Path(root) / "reset.log").read_text()
 creds = {
     key: re.search(rf"^BFT Login {label}: (.+)$", output, re.M)[1]
@@ -20,14 +21,21 @@ def call(path, data=None, token=None, method=None):
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(origin + "/hui" + path, None if data is None else json.dumps(data).encode(), headers, method=method)
-    with urllib.request.urlopen(req, timeout=5) as response:
+    with urllib.request.urlopen(req, timeout=40) as response:
+        if path == "/account/exportRelayClientProfile":
+            assert response.headers.get("Cache-Control") == "no-store"
         reply = json.load(response)
     assert reply["code"] == 20000, f"{path} failed with application code {reply['code']}"
     return reply["data"]
 
 token = call("/auth/login", creds)["accessToken"]
 path = "/config/fixedUDPRelays"
-assert call(path, token=token) == {"supported": True, "relays": []}
+def assert_inventory(relays):
+    inventory = call(path, token=token)
+    assert inventory["supported"] and inventory["relays"] == relays
+    assert not inventory.get("legacyAdapterAccounts") and not inventory.get("legacyAdapterCheckFailed")
+
+assert_inventory([])
 relay = {"name": "FIXTURE_RELAY", "addr": "127.0.0.1:18501"}
 def apply(data, method):
     job = call(path, data, token, method)
@@ -41,22 +49,31 @@ def apply(data, method):
 temporary = {"name": "TEMP_RELAY", "addr": "127.0.0.1:18502"}
 apply(temporary, "POST")
 apply({"previousName": temporary["name"], **relay}, "PUT")
-assert call(path, token=token) == {"supported": True, "relays": [relay]}
+assert_inventory([relay])
 apply(temporary, "POST")
 apply({"name": temporary["name"]}, "DELETE")
-assert call(path, token=token) == {"supported": True, "relays": [relay]}
-print("Added, edited, and deleted fixed UDP relays through the authenticated panel API.")
-PY
-  systemctl stop "$unit"
-  python3 - "$live/data/h_ui.db" <<'PY'
-import sqlite3
-import sys
+assert_inventory([relay])
+call("/account/saveAccount", {
+    "username": "relay-fixture", "conPass": "udp-test", "quota": 1000000000,
+    "expireTime": 253370736000000, "deviceNo": 2, "deleted": 0, "outbound": relay["name"],
+}, token, "POST")
+with sqlite3.connect(Path(live) / "data/h_ui.db") as db:
+    account_id, = db.execute("SELECT id FROM account WHERE username = ?", ("relay-fixture",)).fetchone()
 
-with sqlite3.connect(sys.argv[1]) as db:
-    db.execute("INSERT INTO account(username, con_pass, quota, expire_time, outbound, device_no) VALUES (?, ?, ?, ?, ?, ?)",
-               ("relay-fixture", "relay-fixture.udp-test", 1000000000, 253370736000000, "FIXTURE_RELAY", 2))
+profile = call("/account/exportRelayClientProfile", {
+    "accountId": account_id, "listenPort": 18503, "serverName": "relay.test",
+}, token, "POST")
+assert profile["inbounds"] == [{
+    "type": "direct", "listen": "127.0.0.1", "listen_port": 18503, "network": "udp",
+    "override_address": "127.0.0.1", "override_port": 18501,
+}]
+assert len(profile["outbounds"]) == 1
+transport = profile["outbounds"][0]
+assert transport["type"] == "hysteria2" and transport["network"] == "udp" and transport["server_port"] == 18443
+assert transport["password"] == "relay-fixture.udp-test"
+assert transport["tls"] == {"enabled": True, "server_name": "relay.test", "insecure": False}
+print("Managed relay, account binding, and client profile confirmed through the authenticated panel API.")
 PY
-  systemctl start "$unit"
   check_panel
   check_proxy "$candidate_kernel"
   python3 - "$candidate_kernel" "$root" <<'PY'

@@ -56,7 +56,14 @@ export interface FixedUDPRelay {
   addr: string;
 }
 
-export function listFixedUDPRelaysApi(): AxiosPromise<{ supported: boolean; relays: FixedUDPRelay[] }> {
+export interface FixedUDPRelayInventory {
+  supported: boolean;
+  relays: FixedUDPRelay[];
+  legacyAdapterAccounts: { username: string; outbound: string }[] | null;
+  legacyAdapterCheckFailed: boolean;
+}
+
+export function listFixedUDPRelaysApi(): AxiosPromise<FixedUDPRelayInventory> {
   return request({ url: "/config/fixedUDPRelays", method: "get" });
 }
 

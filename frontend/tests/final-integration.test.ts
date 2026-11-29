@@ -12,7 +12,7 @@ test("login and primary pages retain routable components", () => {
   assert.match(routes, /path: "\/login"[\s\S]*views\/login\/index\.vue/);
   assert.match(routes, /path: "account"[\s\S]*component: "info\/account\/dashboard"/);
   assert.match(routes, /path: "list"[\s\S]*component: "hysteria\/list\/index"/);
-  assert.match(routes, /path: "outbound"[\s\S]*component: "xray\/index"/);
+  assert.match(routes, /path: "outbound"[\s\S]*component: "xray\/nodes"/);
 });
 
 test("HY2 controls expose state-specific actions, confirmation and status refresh", () => {

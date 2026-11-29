@@ -21,6 +21,9 @@ export default {
     xrayOutbound: "Outbound Nodes",
   },
   xray: {
+    legacyNodes: "Existing node types",
+    legacyAccountReview: "These accounts still use nodes backed by a separate runtime. To migrate an account, edit it, select WireGuard UDP relay, choose a relay, and save.",
+    legacyAccountCheckFailed: "Could not check account bindings for the separate runtime.",
     relayTitle: "WireGuard UDP relays",
     relayAdd: "Add WireGuard UDP relay",
     relayHelp: "Enter the WireGuard endpoint's IPv4 address and UDP port. Saving applies the transport configuration and can briefly interrupt sessions.",
@@ -116,6 +119,11 @@ export default {
       "I want to be a shooting star, cutting through the darkness, just to illuminate your dreams, good night🌛！",
   },
   account: {
+    relayExport: "Export BFT Local profile",
+    relayExportHelp: "The file contains the connection credential. Set the local UDP port to match the WireGuard peer endpoint on this device. Use a trusted transport certificate.",
+    relayLocalPort: "Local UDP port",
+    relayServerName: "TLS server name (optional)",
+    relayDownload: "Download profile",
     kind: "Account type",
     kindProxy: "Standard account",
     kindRelay: "WireGuard UDP relay",

@@ -10,6 +10,7 @@ func initAccountAdminRouter(accountApi *gin.RouterGroup) {
 	{
 		account.GET("/pageAccount", controller.PageAccount)
 		account.GET("/outboundOptions", controller.AccountOutboundOptions)
+		account.POST("/exportRelayClientProfile", controller.ExportRelayClientProfile)
 		account.POST("/bindUnassignedOutbounds", controller.BindUnassignedAccountOutbounds)
 		account.POST("/generateConnectionPassword", controller.GenerateConnectionPassword)
 		account.POST("/saveAccount", controller.SaveAccount)

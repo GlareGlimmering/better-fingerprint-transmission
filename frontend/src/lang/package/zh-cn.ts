@@ -21,6 +21,9 @@ export default {
     xrayOutbound: "出站节点",
   },
   xray: {
+    legacyNodes: "既有节点类型",
+    legacyAccountReview: "这些账号仍绑定到依赖独立运行时的节点。迁移时，请编辑账号，选择 WireGuard UDP 中继，绑定一个节点后保存。",
+    legacyAccountCheckFailed: "无法核对使用独立运行时的账号绑定。",
     relayTitle: "WireGuard UDP 中继",
     relayAdd: "添加 WireGuard UDP 中继",
     relayHelp: "填写 WireGuard 落地机的 IPv4 地址和 UDP 端口。保存会应用 传输服务 配置，现有连接可能短暂中断。",
@@ -115,6 +118,11 @@ export default {
     greeting5: "我愿成为流星，划破黑夜，只为照亮你的梦境，晚安🌛！",
   },
   account: {
+    relayExport: "导出 BFT Local 配置",
+    relayExportHelp: "文件包含连接凭据。本机 UDP 端口应与这台设备上的 WireGuard 对端端口一致。请使用客户端信任的传输证书。",
+    relayLocalPort: "本机 UDP 端口",
+    relayServerName: "TLS 服务端名称（可选）",
+    relayDownload: "下载配置",
     kind: "账号类型",
     kindProxy: "标准账户",
     kindRelay: "WireGuard UDP 中继",

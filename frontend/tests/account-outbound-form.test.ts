@@ -98,7 +98,7 @@ test("new accounts can discover WireGuard relays before configuring an outbound"
   const account = readFileSync(new URL("../src/views/account/list/index.vue", import.meta.url), "utf8");
   const hysteria = readFileSync(new URL("../src/views/hysteria/list/index.vue", import.meta.url), "utf8");
 
-  assert.match(account, /dataForm\.role !== 'admin' && \(dataForm\.id === undefined \|\| relayAccount\)/);
+  assert.match(account, /<el-radio-group v-if="!savedRelayBinding" v-model="relayAccount"/);
   assert.doesNotMatch(account, /relayOptionsAvailable/);
   assert.match(account, /relayAccount && outboundFormState\.noOptions && !outboundOptionsLoading && !outboundOptionsFailed/);
   assert.match(account, /account\.relayOutboundMissing[\s\S]*?@click="openHysteriaSettings"/);
@@ -108,4 +108,12 @@ test("new accounts can discover WireGuard relays before configuring an outbound"
   assert.match(hysteria, /watch\(\(\) => route\.query\.section/);
   assert.match(hysteria, /if \(section === "outbounds"\) \{\s*state\.activeName = "outbounds"/);
   assert.match(hysteria, /state\.expandedGroups\.push\("advancedRules"\)/);
+});
+
+test("the account editor downloads the saved relay profile on request", () => {
+  const account = readFileSync(new URL("../src/views/account/list/index.vue", import.meta.url), "utf8");
+  assert.match(account, /savedRelayBinding && drawerAccount\?\.deleted === 0 && drawerAccount\.outbound === dataForm\.outbound/);
+  assert.match(account, /v-model="relayLocalPort"/);
+  assert.match(account, /await exportRelayClientProfileApi\(id, port, relayServerName\.value\)/);
+  assert.match(account, /link\.download = "bft-local\.json"/);
 });
