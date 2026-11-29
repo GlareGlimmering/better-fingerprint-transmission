@@ -31,12 +31,12 @@ defineProps<{ kind?: "standard" | "relay" }>();
   background: #e0f2fe;
 }
 
-:global(html.dark) .route-icon--standard {
+:global(html.dark .route-icon--standard) {
   color: #8be0c7;
   background: #163d34;
 }
 
-:global(html.dark) .route-icon--relay {
+:global(html.dark .route-icon--relay) {
   color: #7dd3fc;
   background: #153448;
 }

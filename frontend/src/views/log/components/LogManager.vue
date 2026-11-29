@@ -270,7 +270,7 @@ onBeforeUnmount(stopTimer);
   border: 1px solid var(--hui-border);
   border-radius: var(--hui-radius-sm);
 }
-:global(html.dark) .log-viewport {
+:global(html.dark .log-viewport) {
   --log-field: #c6a6f5;
   --log-level: #a1de87;
   --log-message: #90ddbd;
