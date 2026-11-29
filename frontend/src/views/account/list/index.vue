@@ -7,7 +7,7 @@
 
     <section class="hui-surface accounts-panel">
       <div class="account-filters">
-      <el-form ref="queryFormRef" :model="queryParams" :inline="true">
+      <el-form :model="queryParams" :inline="true">
         <el-form-item :label="$t('account.remark')" prop="remark">
           <el-input
             v-model="queryParams.remark"
@@ -37,7 +37,6 @@
 
         <div class="filter-actions">
           <el-button :icon="Search" @click="handleQuery">{{ $t("common.search") }}</el-button>
-          <el-button text :icon="Refresh" @click="resetQuery">{{ $t("common.reset") }}</el-button>
         </div>
       </el-form>
       </div>
@@ -67,7 +66,8 @@
                 <button type="button" class="account-name" :title="row.username" @click.stop="handleUpdate(row)">{{ row.username }}</button>
                 <small v-if="isMobile" class="account-summary">
                   {{ row.deleted !== 0 ? $t("common.disable") : (row.online ? $t("account.online") : $t("account.offline")) }}
-                  · {{ row.outbound || $t("account.unbound") }}
+                  · <RouteIcon :kind="outboundLane(row.outbound)" />
+                  {{ row.outbound || $t("account.unbound") }}
                   · {{ formatTrafficG(row.upload + row.download) }}
                 </small>
               </div>
@@ -98,6 +98,7 @@
         >
           <template #default="scope">
             <span class="outbound-name" :class="{ unbound: !scope.row.outbound }">
+              <RouteIcon :kind="outboundLane(scope.row.outbound)" />
               {{ scope.row.outbound || $t("account.unbound") }}
             </span>
           </template>
@@ -199,7 +200,7 @@
     <el-drawer
       :title="dialog.title"
       v-model="dialog.visible"
-      :size="isMobile ? '100%' : '500px'"
+      :size="isMobile ? 'calc(100% - 16px)' : '500px'"
       class="account-drawer"
       append-to-body
       destroy-on-close
@@ -274,11 +275,18 @@
           :title="$t('account.homeProxyRotationNotice')"
         />
         <el-form-item v-if="dataForm.role !== 'admin'" :label="$t('account.kind')">
-          <el-radio-group v-if="!savedRelayBinding" v-model="relayAccount" @change="changeAccountKind">
-            <el-radio :label="false">{{ $t("account.kindProxy") }}</el-radio>
-            <el-radio :label="true">{{ $t("account.kindRelay") }}</el-radio>
-          </el-radio-group>
-          <el-tag v-else>{{ $t("account.kindRelay") }}</el-tag>
+          <div class="account-kind-options">
+            <el-radio-group v-if="!savedRelayBinding" v-model="relayAccount" @change="changeAccountKind">
+              <el-radio :label="false">{{ $t("account.kindProxy") }}</el-radio>
+              <el-radio :label="true">{{ $t("account.kindRelay") }}</el-radio>
+            </el-radio-group>
+            <el-tag v-else>{{ $t("account.kindRelay") }}</el-tag>
+            <el-tooltip :content="$t('account.fingerprintRouteHelp')" popper-class="fingerprint-route-tooltip" placement="top" :trigger="['hover', 'focus']">
+              <button type="button" class="fingerprint-route-help" :aria-label="$t('account.fingerprintRouteHelp')">
+                <i-ep-question-filled aria-hidden="true" />
+              </button>
+            </el-tooltip>
+          </div>
           <div v-if="relayAccount" class="form-tip">{{ $t("account.relayHelp") }}</div>
           <el-button v-if="savedRelayBinding && drawerAccount?.deleted === 0 && drawerAccount.outbound === dataForm.outbound && !unavailableBinding"
             link type="primary" @click="showRelayExport">
@@ -490,7 +498,7 @@
       :title="qrCodeDialog.title"
       v-model="qrCodeDialog.visible"
       width="min(600px, calc(100vw - 24px))"
-      :fullscreen="useFullscreenDialog"
+      align-center
       append-to-body
       @close="qrCodeDialog.visible = false"
     >
@@ -537,7 +545,8 @@ import {
   bindUnassignedOutboundsApi,
   exportRelayClientProfileApi,
 } from "@/api/account";
-import { Document, Link, Search, Plus, Refresh, View } from "@element-plus/icons-vue";
+import RouteIcon from "@/components/RouteIcon.vue";
+import { Document, Link, Search, Plus, View } from "@element-plus/icons-vue";
 import {
   timestampToCompactDateTime,
   timestampToFullDateTimeWithZone,
@@ -596,7 +605,6 @@ const outboundOptionsLoading = ref(false);
 const outboundOptionsFailed = ref(false);
 const outboundExcludedCount = ref(0);
 let outboundOptionsRequest: Promise<void> | undefined;
-const queryFormRef = ref(ElForm); // 查询表单
 const dataFormRef = ref(ElForm); // 用户表单
 const kickFormRef = ref(ElForm); // 下线表单
 
@@ -773,6 +781,12 @@ const routingStatusDescription = computed(() => {
 
 const relayAccount = ref(false);
 const unavailableOutboundOptions = ref<AccountOutboundOption[]>([]);
+const outboundLanes = computed(() => new Map(
+  [...unavailableOutboundOptions.value, ...state.outboundOptions].map(item => [
+    item.name.toLowerCase(), item.type === "udprelay" ? "relay" : "standard",
+  ] as const)
+));
+const outboundLane = (name?: string) => outboundLanes.value.get(name?.toLowerCase() ?? "");
 const ordinaryOutboundOptions = computed(() => buildAccountOutboundFormState(state.outboundOptions, "user").options);
 const changeAccountKind = () => {
   state.dataForm.outbound = relayAccount.value ? "" : (drawerAccount.value?.outbound ?? "");
@@ -908,14 +922,6 @@ const handleQuery = async () => {
   } finally {
     state.loading = false;
   }
-};
-
-/**
- * 重置
- */
-const resetQuery = () => {
-  queryFormRef.value.resetFields();
-  handleQuery();
 };
 
 /**
@@ -1394,6 +1400,41 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 .outbound-name.unbound { color: var(--hui-muted); }
+.account-kind-options {
+  display: flex;
+  width: 100%;
+  align-items: center;
+}
+.account-kind-options .el-radio-group {
+  min-width: 0;
+  gap: 0 6px;
+}
+.account-kind-options .el-radio {
+  height: auto;
+  margin-inline-end: 10px;
+  padding-block: 5px;
+  white-space: normal;
+}
+.account-kind-options :deep(.el-radio__label) { line-height: 1.3; }
+.fingerprint-route-help {
+  flex: none;
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  margin-inline-start: 6px;
+  border: 0;
+  place-items: center;
+  color: var(--hui-muted);
+  background: transparent;
+  font-size: 16px;
+  cursor: help;
+}
+.fingerprint-route-help:focus-visible { outline: 2px solid var(--el-color-primary); }
+:global(.fingerprint-route-tooltip) {
+  max-width: min(400px, calc(100vw - 28px));
+  white-space: pre-line;
+  line-height: 1.5;
+}
 
 .time-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .qr-code-image { width: min(300px, 100%); height: auto; aspect-ratio: 1; }

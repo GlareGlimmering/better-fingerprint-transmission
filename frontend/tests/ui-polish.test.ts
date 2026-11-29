@@ -4,6 +4,23 @@ import test from "node:test";
 import { failedTestResult, relativeTestTime, visibleExitIp } from "../src/views/xray/test-result.ts";
 import { classifyServerAddress, isLiteralIp, serverAddressValue } from "../src/views/subscription/settings/server-address.ts";
 
+import { logParts } from "../src/views/log/components/log-fields.ts";
+
+test("log highlighting preserves the complete text and distinguishes fields, levels and addresses", () => {
+  const fixtures = [
+    '{"level":"error","msg":"request timed out","addr":"[2001:db8::1]:443","duration":2.5}',
+    "2026/11/17 15:00:24.354460 from 192.0.2.1:5557 closed udp:198.51.100.1:443 [HY2_IN -> DIRECT] user: test",
+    'unstructured message <script>alert("text")</script>',
+  ];
+  for (const line of fixtures) assert.equal(logParts(line).map(part => part.text).join(""), line);
+  const [structured, access, plain] = fixtures.map(logParts);
+  assert.deepEqual(structured.filter(part => part.tone).map(part => part.tone), [
+    "field", "error", "field", "message", "field", "address", "field", "value",
+  ]);
+  assert.equal(access.filter(part => part.tone === "address").length, 2);
+  assert.ok(plain.every(part => part.tone === undefined));
+});
+
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const xray = read("../src/views/xray/index.vue");
 const accounts = read("../src/views/account/list/index.vue");
@@ -33,7 +50,7 @@ test("exit IP is shown only when its identity was verified", () => {
 
 test("account create and edit share a responsive drawer", () => {
   assert.match(accounts, /<el-drawer/);
-  assert.match(accounts, /:size="isMobile \? '100%' : '500px'"/);
+  assert.match(accounts, /:size="isMobile \? 'calc\(100% - 16px\)' : '500px'"/);
   assert.match(accounts, /handleAdd/);
   assert.match(accounts, /handleUpdate/);
   assert.match(accounts, /account\.dangerZone/);

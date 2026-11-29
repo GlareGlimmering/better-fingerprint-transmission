@@ -34,7 +34,10 @@
           <el-button @click="togglePaused">
             {{ paused ? $t("log.resume") : $t("log.pause") }}
           </el-button>
-          <el-button :loading="loading" @click="refreshNow">{{ $t("common.refresh") }}</el-button>
+          <el-button class="refresh-button" :aria-disabled="loading" @click="refreshNow">
+            <span>{{ $t("common.refresh") }}</span>
+            <i-ep-refresh-right aria-hidden="true" class="refresh-indicator" :class="{ 'is-spinning': autoRefreshActive || loading }" />
+          </el-button>
           <label class="toolbar-toggle">
             {{ $t("log.autoScroll") }}
             <el-switch v-model="autoScroll" :aria-label="$t('log.autoScroll')" />
@@ -57,8 +60,9 @@
         show-icon
         class="log-alert"
       />
-      <div ref="logViewport" class="log-viewport" v-loading="loading">
-        <pre>{{ renderedLines }}</pre>
+      <div ref="logViewport" class="log-viewport">
+        <pre><template v-for="(parts, index) in renderedLines" :key="index"><span
+          v-for="(part, partIndex) in parts" :key="partIndex" :class="part.tone && 'log-' + part.tone">{{ part.text }}</span>{{ index + 1 < renderedLines.length ? "\n" : "" }}</template></pre>
       </div>
     </el-card>
   </div>
@@ -68,6 +72,7 @@
 import { clearLogApi, exportLogApi, logStreamApi, logUsageApi } from "@/api/log";
 import { LogType, LogUsageSummaryVo, LogUsageVo } from "@/api/log/types";
 import { useI18n } from "vue-i18n";
+import { logParts } from "./log-fields";
 
 const props = withDefaults(defineProps<{ initialType?: LogType }>(), {
   initialType: "system",
@@ -95,7 +100,8 @@ let timer: number | undefined;
 let requestInFlight = false;
 
 const usageItems = computed<LogUsageVo[]>(() => usage.value.logs || []);
-const renderedLines = computed(() => lines.value.join("\n"));
+const renderedLines = computed(() => lines.value.map(logParts));
+const autoRefreshActive = computed(() => autoRefresh.value && !paused.value);
 const typeLabel = (type: LogType) => t(`log.${type}`);
 
 const scrollToBottom = async () => {
@@ -148,7 +154,7 @@ const stopTimer = () => {
 
 const syncTimer = () => {
   stopTimer();
-  if (autoRefresh.value && !paused.value) {
+  if (autoRefreshActive.value) {
     timer = window.setInterval(() => {
       void fetchLines(false).catch(() => undefined);
     }, 2000);
@@ -161,6 +167,7 @@ const togglePaused = () => {
 };
 
 const refreshNow = async () => {
+  if (loading.value || usageLoading.value) return;
   await fetchLines(false);
   await fetchUsage();
 };
@@ -236,9 +243,25 @@ onBeforeUnmount(stopTimer);
 
 .toolbar { margin-bottom: 14px; gap: 10px 16px; }
 .toolbar-actions .el-button { margin-left: 0; }
+.refresh-button :deep(> span) { gap: 6px; }
+.refresh-indicator { flex: none; font-size: 15px; }
+.refresh-indicator.is-spinning { animation: log-refresh-spin 1.5s linear infinite; }
+@keyframes log-refresh-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refresh-indicator.is-spinning { animation: none; }
+}
 .toolbar-toggle { color: var(--hui-muted); font-size: 13px; }
 .log-alert { margin-bottom: 12px; }
 .log-viewport {
+  --log-field: #6b459c;
+  --log-level: #157047;
+  --log-message: #155e54;
+  --log-address: #145a8a;
+  --log-value: #546d71;
+  --log-warning: #895512;
+  --log-error: #962e37;
   height: clamp(280px, 60vh, 620px);
   overflow: auto;
   padding: 14px;
@@ -247,6 +270,23 @@ onBeforeUnmount(stopTimer);
   border: 1px solid var(--hui-border);
   border-radius: var(--hui-radius-sm);
 }
+:global(html.dark) .log-viewport {
+  --log-field: #c6a6f5;
+  --log-level: #a1de87;
+  --log-message: #90ddbd;
+  --log-address: #8bd3fb;
+  --log-value: #b0bac6;
+  --log-warning: #f6c674;
+  --log-error: #ff989f;
+}
+.log-field { color: var(--log-field); }
+.log-level { color: var(--log-level); }
+.log-message { color: var(--log-message); }
+.log-address { color: var(--log-address); }
+.log-value { color: var(--log-value); }
+.log-warning { color: var(--log-warning); }
+.log-error { color: var(--log-error); }
+
 pre {
   min-height: 100%;
   margin: 0;

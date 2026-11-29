@@ -105,7 +105,7 @@ function resolvePath(routePath: string) {
           v-if="item.meta && item.meta.icon"
           :icon-class="item.meta.icon"
         />
-        <span v-if="item.meta && item.meta.title">{{
+        <span v-if="item.meta && item.meta.title" class="hui-nav-title">{{
           translateRouteTitleI18n(item.meta.title)
         }}</span>
       </template>

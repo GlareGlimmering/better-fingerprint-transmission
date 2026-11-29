@@ -96,6 +96,15 @@
   &.el-menu--collapse {
     width: 100%;
 
+    .el-sub-menu__title .hui-nav-title {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
     .el-menu-item .el-menu-tooltip__trigger,
     .el-sub-menu__title {
       display: flex;

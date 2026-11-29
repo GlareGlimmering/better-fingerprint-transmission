@@ -7,18 +7,6 @@
     <header class="hui-page-heading">
       <h1>{{ $t("route.hysteriaList") }}</h1>
       <div class="hui-actions">
-        <el-upload
-          v-model:file-list="fileList"
-          :http-request="handleImport"
-          :show-file-list="false"
-          accept=".yaml"
-          :limit="1"
-          :before-upload="beforeImport"
-        >
-          <el-button><template #icon><i-ep-upload /></template>{{ $t("common.import") }}</el-button>
-        </el-upload>
-        <el-button @click="handleExport"><template #icon><i-ep-download /></template>{{ $t("common.export") }}</el-button>
-        <el-button @click="handleReset"><template #icon><i-ep-refresh /></template>{{ $t("common.reset") }}</el-button>
         <el-button type="primary" :icon="Select" :loading="savingConfig" :disabled="lifecycleLoading" @click="submitForm">
           {{ $t("common.save") }}
         </el-button>
@@ -1278,9 +1266,7 @@ import {
   Hysteria2OptionalFeatures,
 } from "./config-form";
 import {
-  exportHysteria2ConfigApi,
   getHysteria2ConfigApi,
-  importHysteria2ConfigApi,
   listConfigApi,
   updateConfigsApi,
   beginHysteria2ConfigApplyApi,
@@ -1292,8 +1278,6 @@ import { useRoute } from "vue-router";
 import { describeHY2Kernel } from "@/utils/hy2-kernel";
 import { assignWith, deepCopy } from "@/utils/copy";
 import {
-  UploadFile,
-  UploadRawFile,
   UploadRequestOptions,
 } from "element-plus/lib/components";
 import {
@@ -1377,7 +1361,6 @@ const state = reactive({
   acl: false,
   outbounds: false,
   masquerade: false,
-  fileList: [] as UploadFile[],
   hysteria2Version: "",
   hysteria2Versions: [] as string[],
   hysteria2Monitor: {
@@ -1417,7 +1400,6 @@ const {
   acl,
   outbounds,
   masquerade,
-  fileList,
   hysteria2Version,
   hysteria2Versions,
   hysteria2Monitor,
@@ -1493,72 +1475,6 @@ const handleOptionalToggle = (
   } else if (state.activeName === name) {
     state.activeName = "listen";
   }
-};
-
-const handleImport = (params: UploadRequestOptions) => {
-  if (state.fileList.length > 0) {
-    let formData = new FormData();
-    formData.append("file", params.file);
-    importHysteria2ConfigApi(formData).then(() => {
-      ElMessage.success(t("common.success"));
-    });
-    state.fileList = [];
-  }
-};
-
-const beforeImport = (file: UploadRawFile) => {
-  if (!file.name.endsWith(".yaml")) {
-    ElMessage.error("file format not supported");
-    return false;
-  }
-  if (file.size / 1024 / 1024 > 2) {
-    ElMessage.error("the file is too big, less than 2 MB");
-    return false;
-  }
-};
-
-const handleExport = async () => {
-  let response = await exportHysteria2ConfigApi();
-  try {
-    const blob = new Blob([response.data], {
-      type: "application/octet-stream",
-    });
-    let url = window.URL.createObjectURL(blob);
-    let a = document.createElement("a");
-    document.body.appendChild(a);
-    a.href = url;
-    let dis = response.headers["content-disposition"];
-    a.download = dis.split("attachment; filename=")[1];
-    a.click();
-    window.URL.revokeObjectURL(url);
-    ElMessage.success(t("common.success"));
-  } catch (e) {
-    /* empty */
-  }
-};
-
-const handleReset = () => {
-  state.configForm = {
-    remark: "",
-    portHopping: "",
-    clashExtension: "",
-  };
-  state.dataForm = deepCopy(defaultHysteria2ServerConfig);
-  state.activeName = "tls";
-  state.tlsType = "acme";
-  state.aclType = "inline";
-  state.ech = false;
-  state.obfs = false;
-  state.quic = false;
-  state.bandwidth = false;
-  state.speedTest = false;
-  state.udp = false;
-  state.resolver = false;
-  state.sniff = false;
-  state.acl = false;
-  state.outbounds = false;
-  state.masquerade = false;
-  state.fileList = [];
 };
 
 const savingConfig = ref(false);

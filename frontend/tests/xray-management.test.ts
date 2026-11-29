@@ -3,6 +3,18 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { validateOutboundEditor } from "../src/views/xray/outbound-form.ts";
 
+import { relayEndpoint } from "../src/views/xray/relay-endpoint.ts";
+
+test("relay IPv4 and port fields produce the existing endpoint format", () => {
+  assert.equal(relayEndpoint(" 192.0.2.10 ", 51820), "192.0.2.10:51820");
+  for (const address of ["", "192.0.2.256", "192.168.01.2", "0.0.0.0", "224.0.0.1", "example.net", "::1"]) {
+    assert.equal(relayEndpoint(address, 51820), undefined);
+  }
+  for (const port of [undefined, 0, -1, 1.2, 65536]) {
+    assert.equal(relayEndpoint("192.0.2.10", port), undefined);
+  }
+});
+
 const component = readFileSync(
   new URL("../src/views/xray/index.vue", import.meta.url),
   "utf8"
@@ -98,10 +110,10 @@ test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => 
   assert.match(nodes, /const activeLane = ref\("standard"\)/);
   assert.match(nodes, /<el-tabs v-model="activeLane">/);
   assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.standardRoutes'\)" name="standard" lazy>\s*<StandardRoutes \/>/);
-  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays /);
+  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays\s*\/>/);
   assert.doesNotMatch(nodes, /el-collapse/);
   assert.doesNotMatch(nodes, /getXrayStatusApi|installXrayApi|editor\.uuid/);
-  assert.match(relay, /inventory\?\.legacyAdapterAccounts/);
+  assert.doesNotMatch(relay, /legacyAdapterAccounts|legacyAdapterCheckFailed/);
   assert.match(relay, /!inventory\?\.supported \|\| loading/);
   assert.match(relay, /addFixedUDPRelayApi\(relay\)/);
   assert.match(relay, /@click="openEditor\(row\)"/);

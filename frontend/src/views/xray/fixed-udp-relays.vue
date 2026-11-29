@@ -12,18 +12,11 @@
       <el-button link type="primary" @click="load">{{ $t("common.refresh") }}</el-button>
     </el-alert>
     <el-alert v-else-if="inventory && !inventory.supported" type="info" :closable="false" :title="$t('xray.relayUnsupported')" />
-    <el-alert v-if="inventory?.legacyAdapterCheckFailed" type="warning" :closable="false" :title="$t('xray.legacyAccountCheckFailed')" />
-    <el-alert v-else-if="inventory?.legacyAdapterAccounts?.length" type="warning" :closable="false" :title="$t('xray.legacyAccountReview')">
-      <ul class="max-h-32 overflow-y-auto">
-        <li v-for="account in inventory.legacyAdapterAccounts" :key="account.username">
-          {{ account.username }} · {{ account.outbound }}
-        </li>
-      </ul>
-      <router-link :to="{ name: 'AccountList' }">{{ $t("route.accountList") }}</router-link>
-    </el-alert>
     <el-alert v-if="!visible && saveError" type="error" :closable="false" :title="saveError" />
     <el-table v-loading="loading" :data="inventory?.relays ?? []" class="hui-table">
-      <el-table-column prop="name" :label="$t('xray.name')" min-width="120" show-overflow-tooltip />
+      <el-table-column prop="name" :label="$t('xray.name')" min-width="120" show-overflow-tooltip>
+        <template #default="{ row }"><RouteIcon kind="relay" />{{ row.name }}</template>
+      </el-table-column>
       <el-table-column prop="addr" :label="$t('hysteria.relayEndpoint')" min-width="160" show-overflow-tooltip />
       <el-table-column :label="$t('common.operate')" min-width="136">
         <template #default="{ row }">
@@ -38,30 +31,42 @@
     </el-table>
   </el-card>
 
-  <el-drawer v-model="visible" :title="$t(previousName ? 'xray.editOutbound' : 'xray.relayAdd')" :size="drawerSize"
-    class="hui-editor-drawer" append-to-body :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+  <el-dialog v-model="visible" :title="$t(previousName ? 'xray.editOutbound' : 'xray.relayAdd')"
+    width="min(42rem, calc(100% - 2rem))" align-center class="hui-route-dialog" append-to-body
+    :close-on-click-modal="!saving" :close-on-press-escape="!saving" :show-close="!saving">
     <el-form label-position="top" :disabled="saving" @submit.prevent="save">
       <p class="hui-section-description mb-4">{{ $t("xray.relayHelp") }}</p>
       <el-form-item :label="$t('xray.name')" required>
         <el-input v-model="draft.name" maxlength="64" />
       </el-form-item>
-      <el-form-item :label="$t('hysteria.relayEndpoint')" required>
-        <el-input v-model="draft.addr" placeholder="192.0.2.10:51820" />
-      </el-form-item>
+      <el-row :gutter="12">
+        <el-col :xs="24" :sm="15">
+          <el-form-item :label="$t('xray.relayIPv4')" required>
+            <el-input v-model="draft.ipv4" placeholder="192.0.2.10" />
+          </el-form-item>
+        </el-col>
+        <el-col :xs="24" :sm="9">
+          <el-form-item :label="$t('xray.relayUDPPort')" required>
+            <el-input-number v-model="draft.port" :min="1" :max="65535" :precision="0" class="relay-port" />
+          </el-form-item>
+        </el-col>
+      </el-row>
       <el-alert v-if="saveError" type="error" :closable="false" :title="saveError" />
     </el-form>
     <template #footer>
       <el-button :disabled="saving" @click="visible = false">{{ $t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" :disabled="saving || !draft.name.trim() || !draft.addr.trim()" @click="save">
+      <el-button type="primary" :loading="saving" :disabled="saving || !draft.name.trim() || !draft.ipv4.trim() || !draft.port" @click="save">
         {{ $t("common.save") }}
       </el-button>
     </template>
-  </el-drawer>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
+import RouteIcon from "@/components/RouteIcon.vue";
+import { relayEndpoint } from "./relay-endpoint";
 import {
   addFixedUDPRelayApi,
   deleteFixedUDPRelayApi,
@@ -73,8 +78,6 @@ import {
   type Hysteria2ApplyResult,
 } from "@/api/config";
 
-defineProps<{ drawerSize: string }>();
-
 const { t } = useI18n();
 const previousName = ref("");
 const inventory = ref<FixedUDPRelayInventory>();
@@ -83,7 +86,7 @@ const loadFailed = ref(false);
 const visible = ref(false);
 const saving = ref(false);
 const saveError = ref("");
-const draft = reactive<FixedUDPRelay>({ name: "", addr: "" });
+const draft = reactive({ name: "", ipv4: "", port: undefined as number | undefined });
 let pageClosed = false;
 
 onBeforeUnmount(() => { pageClosed = true; });
@@ -102,18 +105,21 @@ const load = async () => {
 
 const openEditor = (relay?: FixedUDPRelay) => {
   previousName.value = relay?.name ?? "";
-  Object.assign(draft, relay ?? { name: "", addr: "" });
+  const [ipv4 = "", port] = relay?.addr.split(":") ?? [];
+  Object.assign(draft, { name: relay?.name ?? "", ipv4, port: port ? Number(port) : undefined });
   saveError.value = "";
   visible.value = true;
 };
 
 const save = async () => {
-  const relay = { name: draft.name.trim(), addr: draft.addr.trim() };
-  if (saving.value || !inventory.value?.supported || !relay.name || !relay.addr) return;
-  if (!/^(?:\d{1,3}\.){3}\d{1,3}:[1-9]\d{0,4}$/.test(relay.addr)) {
+  const name = draft.name.trim();
+  if (saving.value || !inventory.value?.supported || !name) return;
+  const addr = relayEndpoint(draft.ipv4, draft.port);
+  if (!addr) {
     saveError.value = t("xray.relayEndpointRequired");
     return;
   }
+  const relay = { name, addr };
   await applyRelayChange(() => previousName.value
     ? updateFixedUDPRelayApi(previousName.value, relay)
     : addFixedUDPRelayApi(relay));
@@ -158,3 +164,7 @@ const applyRelayChange = async (request: () => Promise<{ data: Hysteria2ApplyRes
 
 onMounted(load);
 </script>
+
+<style scoped>
+.relay-port { width: 100%; }
+</style>

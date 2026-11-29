@@ -61,6 +61,18 @@
   border-radius: var(--hui-radius-lg);
 }
 
+.el-dialog.hui-route-dialog {
+  display: flex;
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+
+  .el-dialog__body {
+    min-height: 0;
+    overflow-y: auto;
+    border-block: 1px solid var(--hui-border);
+  }
+}
+
 .el-tag {
   border-radius: 999px;
 }

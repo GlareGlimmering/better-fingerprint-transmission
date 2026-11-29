@@ -47,7 +47,7 @@
 
     <el-card shadow="never" class="hui-panel section-card">
       <el-table v-loading="loading" :data="settings.outbounds" class="outbound-table hui-table">
-        <el-table-column :label="$t('xray.name')" min-width="150"><template #default="scope"><el-tooltip :content="scope.row.name" placement="top"><span class="truncate-cell">{{ scope.row.name }}</span></el-tooltip></template></el-table-column>
+        <el-table-column :label="$t('xray.name')" min-width="150"><template #default="scope"><el-tooltip :content="scope.row.name" placement="top"><span class="truncate-cell"><RouteIcon kind="standard" />{{ scope.row.name }}</span></el-tooltip></template></el-table-column>
         <el-table-column :label="$t('xray.protocol')" width="109"><template #default="scope">{{ protocolLabel(scope.row.protocol) }}</template></el-table-column>
         <el-table-column :label="$t('xray.remoteAddress')" min-width="175"><template #default="scope"><el-tooltip :content="`${scope.row.address}:${scope.row.port}`" placement="top"><span class="truncate-cell">{{ scope.row.address }}:{{ scope.row.port }}</span></el-tooltip></template></el-table-column>
         <el-table-column :label="$t('xray.localSocks')" min-width="129"><template #default="scope">{{ scope.row.protocol === 'socks5' ? $t('xray.nativeHy2') : `${scope.row.socksListen}:${scope.row.socksPort}` }}</template></el-table-column>
@@ -88,7 +88,9 @@
       </el-form>
     </el-card>
 
-    <el-drawer v-model="editorVisible" :title="editingId ? $t('xray.editOutbound') : $t('xray.addOutbound')" :size="compactTable ? '100%' : '560px'" class="hui-editor-drawer" append-to-body destroy-on-close :close-on-click-modal="false">
+    <el-dialog v-model="editorVisible" :title="editingId ? $t('xray.editOutbound') : $t('xray.addOutbound')"
+      width="min(42rem, calc(100% - 2rem))" align-center class="hui-route-dialog" append-to-body destroy-on-close
+      :close-on-click-modal="!loading" :close-on-press-escape="!loading" :show-close="!loading">
       <el-form ref="editorRef" :model="editor" :rules="rules" label-position="top">
         <div class="form-section-title">{{ $t("xray.basicFields") }}</div>
         <el-form-item :label="$t('xray.protocol')" prop="protocol"><el-select v-model="editor.protocol" :disabled="!!editingId" class="full-width"><el-option label="VLESS" value="vless" /><el-option label="HTTP Proxy" value="http" /><el-option label="SOCKS5 Proxy" value="socks5" /></el-select><div class="field-help">{{ $t(`xray.protocolHelp.${editor.protocol}`) }}</div></el-form-item>
@@ -110,7 +112,7 @@
         <el-form-item :label="$t('xray.enabled')"><el-switch v-model="editor.enabled" /></el-form-item>
       </el-form>
       <template #footer><el-button :disabled="loading" @click="editorVisible = false">{{ $t("common.cancel") }}</el-button><el-button type="primary" :loading="loading" :disabled="loading" @click="saveEditor">{{ $t("common.save") }}</el-button></template>
-    </el-drawer>
+    </el-dialog>
 
   </div>
 </template>
@@ -121,6 +123,7 @@ import { ElMessage, ElMessageBox, FormInstance, FormRules, UploadFile } from "el
 import { useI18n } from "vue-i18n";
 import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, installXrayApi, restartXrayApi, saveXrayDraftApi, startXrayApi, stopXrayApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
 import type { XrayOutbound, XraySettings, XrayStatus, XrayTestResult } from "@/api/xray/types";
+import RouteIcon from "@/components/RouteIcon.vue";
 import { validateOutboundEditor } from "./outbound-form";
 import { failedTestResult, relativeTestTime, visibleExitIp } from "./test-result";
 

@@ -5,9 +5,9 @@ defineProps<{ collapse: boolean }>();
 </script>
 
 <template>
-  <router-link class="sidebar-brand" :class="{ collapsed: collapse }" aria-label="Better Fingerprint Transmission" to="/">
+  <router-link class="sidebar-brand" :class="{ collapsed: collapse }" aria-label="BFT Relay" to="/">
     <img :src="logo" alt="" width="32" height="32" />
-    <strong v-if="!collapse">BFT</strong>
+    <strong v-if="!collapse">BFT Relay</strong>
   </router-link>
 </template>
 
