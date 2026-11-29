@@ -73,9 +73,11 @@ async function logout() {
   gap: 12px;
   height: var(--hui-header-height);
   padding-inline: var(--hui-page-gutter);
-  background: var(--hui-surface);
-  color: var(--hui-ink);
-  border-bottom: 1px solid var(--hui-border);
+  --hui-muted: var(--hui-header-text);
+  --hui-hover: var(--hui-header-hover);
+  background: var(--hui-header);
+  color: var(--hui-header-text);
+  border-bottom: 1px solid var(--hui-header-hover);
 }
 
 .navbar-navigation,
@@ -117,7 +119,7 @@ async function logout() {
 
   &:hover {
     background: var(--hui-hover);
-    color: var(--hui-ink);
+    color: var(--hui-header-text);
   }
 }
 

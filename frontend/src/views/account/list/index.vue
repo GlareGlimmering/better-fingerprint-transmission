@@ -170,7 +170,10 @@
     <el-dialog
       v-model="routingBindingsVisible"
       :title="$t('account.bindUnassigned')"
-      :width="useFullscreenDialog ? 'calc(100% - 24px)' : '480px'"
+      width="min(480px, calc(100% - 2rem))"
+      class="hui-dialog"
+      align-center
+      append-to-body
       :close-on-click-modal="!routingBindingsSaving"
       :close-on-press-escape="!routingBindingsSaving"
       :show-close="!routingBindingsSaving"
@@ -197,11 +200,12 @@
       </template>
     </el-dialog>
 
-    <el-drawer
+    <el-dialog
       :title="dialog.title"
       v-model="dialog.visible"
-      :size="isMobile ? 'calc(100% - 16px)' : '500px'"
-      class="account-drawer"
+      width="min(42rem, calc(100% - 2rem))"
+      class="hui-dialog account-editor"
+      align-center
       append-to-body
       destroy-on-close
       :close-on-click-modal="!accountSaving"
@@ -212,11 +216,13 @@
         ref="dataFormRef"
         :rules="dataForm.id === undefined ? dataFormAddRules : dataFormUpdateRules"
         :model="dataForm"
+        :disabled="accountSaving"
+        class="account-editor-form"
         label-position="top"
       >
         <el-alert
           v-if="drawerAccount"
-          class="account-usage"
+          class="account-usage editor-wide"
           type="info"
           :closable="false"
           :title="`${$t('account.trafficUsed')}: ${formatTrafficG(drawerAccount.upload + drawerAccount.download)} · ${$t('account.trafficRemaining')}: ${drawerAccount.quota < 0 ? '∞' : formatTrafficG(drawerAccount.quota - drawerAccount.upload - drawerAccount.download)} · ${$t('account.device')}: ${drawerAccount.device}/${drawerAccount.deviceNo}`"
@@ -255,26 +261,26 @@
         </el-form-item>
         <el-alert
           v-if="dataForm.role === 'user' && dataForm.username && !legacyHomeProxyUsername.test(dataForm.username)"
-          class="account-usage"
+          class="account-usage editor-wide"
           type="warning"
           :closable="false"
           :title="$t('account.homeProxyUsernameWarning')"
         />
         <el-alert
           v-else-if="dataForm.role === 'user' && !dataForm.conPass && savedHomeProxyCredentialIncompatible"
-          class="account-usage"
+          class="account-usage editor-wide"
           type="warning"
           :closable="false"
           :title="$t('account.homeProxyCredentialWarning')"
         />
         <el-alert
           v-if="dataForm.role === 'user' && dataForm.id !== undefined && dataForm.conPass"
-          class="account-usage"
+          class="account-usage editor-wide"
           type="info"
           :closable="false"
           :title="$t('account.homeProxyRotationNotice')"
         />
-        <el-form-item v-if="dataForm.role !== 'admin'" :label="$t('account.kind')">
+        <el-form-item v-if="dataForm.role !== 'admin'" :label="$t('account.kind')" class="editor-wide">
           <div class="account-kind-options">
             <el-radio-group v-if="!savedRelayBinding" v-model="relayAccount" @change="changeAccountKind">
               <el-radio :label="false">{{ $t("account.kindProxy") }}</el-radio>
@@ -293,7 +299,7 @@
             {{ $t("account.relayExport") }}
           </el-button>
         </el-form-item>
-        <el-form-item :label="$t('account.outbound')" prop="outbound" :required="relayAccount">
+        <el-form-item :label="$t('account.outbound')" prop="outbound" class="editor-wide" :required="relayAccount">
           <el-select
             v-model="dataForm.outbound"
             :loading="outboundOptionsLoading"
@@ -334,7 +340,7 @@
           <div v-if="outboundExcludedCount > 0" class="form-tip">{{ $t('account.outboundHistoricalExcluded') }}</div>
         </el-form-item>
         <template v-if="creationBindingUsers.length">
-          <p class="form-tip">{{ $t("account.bindUnassignedOnCreate") }}</p>
+          <p class="form-tip editor-wide">{{ $t("account.bindUnassignedOnCreate") }}</p>
           <el-form-item v-for="username in creationBindingUsers" :key="username" :label="username" required>
             <el-select
               :model-value="creationBindings.get(username)"
@@ -346,7 +352,7 @@
             </el-select>
           </el-form-item>
         </template>
-        <el-form-item :label="$t('account.quota')" prop="quota">
+        <el-form-item :label="$t('account.quota')" prop="quota" class="editor-wide">
           <el-switch
             v-model="unlimitedQuota"
             :inactive-text="$t('account.quotaUnlimited')"
@@ -378,10 +384,10 @@
             :controls="false"
             :precision="0"
             clearable
-            style="width: 220px"
+            style="width: 100%"
           />
         </el-form-item>
-        <el-form-item :label="$t('account.expireTime')" prop="expireTime">
+        <el-form-item :label="$t('account.expireTime')" prop="expireTime" class="editor-wide">
           <el-date-picker
             v-model="accountExpiryDate"
             type="datetime"
@@ -403,7 +409,7 @@
             <el-radio :label="1">{{ $t("common.disable") }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item :label="$t('account.remark')" prop="remark">
+        <el-form-item :label="$t('account.remark')" prop="remark" class="editor-wide">
           <el-input
             v-model="dataForm.remark"
             type="textarea"
@@ -424,19 +430,21 @@
           <el-button type="danger" plain @click="handleDelete(drawerAccount)">{{ $t("common.delete") }}</el-button>
         </el-space>
       </div>
+      <el-alert v-if="accountSaveError" :title="accountSaveError" type="error" show-icon :closable="false" class="account-save-error" />
       <template #footer>
-        <div class="drawer-footer">
+        <div class="editor-footer">
           <el-button :disabled="accountSaving" @click="closeDialog">{{ $t("common.cancel") }}</el-button>
           <el-button type="primary" :loading="accountSaving" :disabled="accountSaving || passwordGenerating || !creationBindingsComplete || !relayBindingReady" @click="submitForm">{{ $t("common.save") }}</el-button>
         </div>
       </template>
-    </el-drawer>
+    </el-dialog>
 
     <el-dialog
       :title="dialogKick.title"
       v-model="dialogKick.visible"
-      width="min(600px, calc(100vw - 24px))"
-      :fullscreen="useFullscreenDialog"
+      width="min(600px, calc(100% - 2rem))"
+      class="hui-dialog"
+      align-center
       append-to-body
       @close="closeDialogKick"
     >
@@ -474,7 +482,9 @@
     <el-dialog
       v-model="relayExportVisible"
       :title="$t('account.relayExport')"
-      width="min(460px, calc(100vw - 24px))"
+      width="min(460px, calc(100% - 2rem))"
+      class="hui-dialog"
+      align-center
       append-to-body
     >
       <p>{{ $t("account.relayExportHelp") }}</p>
@@ -497,7 +507,8 @@
     <el-dialog
       :title="qrCodeDialog.title"
       v-model="qrCodeDialog.visible"
-      width="min(600px, calc(100vw - 24px))"
+      width="min(600px, calc(100% - 2rem))"
+      class="hui-dialog"
       align-center
       append-to-body
       @close="qrCodeDialog.visible = false"
@@ -585,8 +596,8 @@ const { t } = useI18n();
 const router = useRouter();
 const { width: viewportWidth } = useWindowSize();
 const isMobile = computed(() => viewportWidth.value < 768);
-const useFullscreenDialog = computed(() => viewportWidth.value < 520);
 const accountSaving = ref(false);
+const accountSaveError = ref("");
 const routingBindingsVisible = ref(false);
 const routingBindingsSaving = ref(false);
 const routingBindingUsers = ref<string[]>([]);
@@ -1029,6 +1040,7 @@ const handleUpdate = async (row: AccountVo) => {
  * 表单提交
  */
 const submitForm = async () => {
+  accountSaveError.value = "";
   const request = accountEditorRequest;
   const valid = await dataFormRef.value?.validate().catch(() => false);
   if (!valid || request !== accountEditorRequest || passwordGenerating.value || accountSaving.value || !creationBindingsComplete.value) return;
@@ -1065,9 +1077,11 @@ const submitForm = async () => {
     }
     closeDialog();
     await Promise.all([handleQuery(), loadRoutingStatus()]);
-  } catch {
-    // The API interceptor reports the error. Refresh accounts needing a binding
-    // while keeping the current form and choices available for retry.
+  } catch (error) {
+    if (dialog.value.visible) {
+      accountSaveError.value = error instanceof Error ? error.message :
+        (typeof error === "string" && error ? error : t("common.error"));
+    }
     await loadRoutingStatus().catch(() => {});
   } finally {
     accountSaving.value = false;
@@ -1178,6 +1192,7 @@ const closeDialog = () => {
 
 watch(() => dialog.value.visible, visible => {
   if (visible) return;
+  accountSaveError.value = "";
   accountEditorRequest++;
   relayExportVisible.value = false;
   passwordRequest++;
@@ -1443,16 +1458,15 @@ onMounted(() => {
 .accounts-pagination { padding: 10px 14px; }
 .accounts-pagination :deep(.el-pagination) { flex-wrap: wrap; row-gap: 6px; }
 
-:global(.account-drawer .el-drawer__header) {
-  margin: 0;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--hui-border);
+.account-editor-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1rem;
 }
-:global(.account-drawer .el-drawer__title) { font-weight: 700; color: var(--hui-ink); }
-:global(.account-drawer .el-drawer__body) { padding: 18px 22px; }
-:global(.account-drawer .el-drawer__footer) {
-  padding: 13px 22px;
-  border-top: 1px solid var(--hui-border);
+.editor-wide { grid-column: 1 / -1; }
+.account-save-error { margin-top: 1rem; }
+@media (width < 38rem) {
+  .account-editor-form { grid-template-columns: minmax(0, 1fr); }
 }
 
 .account-usage { margin-bottom: 18px; }
@@ -1468,13 +1482,12 @@ onMounted(() => {
 }
 
 .drawer-section-title { margin-bottom: 10px; font-size: 13px; font-weight: 650; }
-.drawer-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.editor-footer { display: flex; justify-content: flex-end; gap: 8px; }
 
 @media (width <= 767px) {
   .account-filters { padding: 12px; }
   .account-filters :deep(.el-form-item) { max-width: none; }
   .account-avatar { width: 26px; height: 26px; }
   .routing-strip { padding: 9px 12px; }
-  :global(.account-drawer .el-drawer__body) { padding: 14px; }
 }
 </style>

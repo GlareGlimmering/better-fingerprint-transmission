@@ -26,7 +26,7 @@ test("account timestamps use compact cells with full timezone tooltips", () => {
 
 test("account dialogs remain precise and adapt to narrow screens", () => {
   assert.match(accountPage, /format="YYYY-MM-DD HH:mm:ss"/);
-  assert.match(accountPage, /:fullscreen="useFullscreenDialog"/);
+  assert.match(accountPage, /class="hui-dialog"\s+align-center/);
   assert.match(accountPage, /:label-position="isMobile \? 'top' : 'right'"/);
 });
 

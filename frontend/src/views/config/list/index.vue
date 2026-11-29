@@ -241,6 +241,7 @@ const route = useRoute();
 const settingsStore = useSettingsStore();
 
 const themeColors = [
+  "#125E51",
   "#409EFF",
   "#304156",
   "#11a983",

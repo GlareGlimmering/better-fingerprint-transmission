@@ -16,7 +16,7 @@
     <el-dialog
       :title="dialog.title"
       v-model="dialog.visible"
-      width="min(600px, calc(100vw - 24px))"
+      width="min(600px, calc(100% - 2rem))" class="hui-dialog" align-center
       append-to-body
       @close="closeDialog"
     >
@@ -168,7 +168,7 @@
     <el-dialog
       :title="outboundInfoDialog.title"
       v-model="outboundInfoDialog.visible"
-      width="min(600px, calc(100vw - 24px))"
+      width="min(600px, calc(100% - 2rem))" class="hui-dialog" align-center
       append-to-body
       @close="outboundInfoDialog.visible = false"
     >

@@ -89,7 +89,7 @@
     </el-card>
 
     <el-dialog v-model="editorVisible" :title="editingId ? $t('xray.editOutbound') : $t('xray.addOutbound')"
-      width="min(42rem, calc(100% - 2rem))" align-center class="hui-route-dialog" append-to-body destroy-on-close
+      width="min(42rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body destroy-on-close
       :close-on-click-modal="!loading" :close-on-press-escape="!loading" :show-close="!loading">
       <el-form ref="editorRef" :model="editor" :rules="rules" label-position="top">
         <div class="form-section-title">{{ $t("xray.basicFields") }}</div>

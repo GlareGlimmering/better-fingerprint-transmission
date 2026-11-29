@@ -3,7 +3,7 @@
     <header class="hui-page-heading">
       <h1>{{ $t("route.xrayOutbound") }}</h1>
     </header>
-    <el-tabs v-model="activeLane">
+    <el-tabs v-model="activeLane" class="route-tabs">
       <el-tab-pane :label="$t('xray.standardRoutes')" name="standard" lazy>
         <StandardRoutes />
       </el-tab-pane>
@@ -26,4 +26,9 @@ const activeLane = ref("standard");
   display: grid;
   gap: 18px;
 }
+.route-tabs { min-width: 0; }
+.route-tabs :deep(.xray-page) { padding: 0; }
+.route-tabs :deep(.el-tabs__nav-wrap::after) { background: var(--hui-border); }
+.route-tabs :deep(.el-tabs__item.is-active) { color: var(--hui-accent-ink); font-weight: 650; }
+.route-tabs :deep(.el-tabs__active-bar) { background: var(--hui-accent-ink); }
 </style>

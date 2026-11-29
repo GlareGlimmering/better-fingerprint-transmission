@@ -108,7 +108,7 @@ test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => 
   const relay = readFileSync(new URL("../src/views/xray/fixed-udp-relays.vue", import.meta.url), "utf8");
   const nodes = readFileSync(new URL("../src/views/xray/nodes.vue", import.meta.url), "utf8");
   assert.match(nodes, /const activeLane = ref\("standard"\)/);
-  assert.match(nodes, /<el-tabs v-model="activeLane">/);
+  assert.match(nodes, /<el-tabs v-model="activeLane" class="route-tabs">/);
   assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.standardRoutes'\)" name="standard" lazy>\s*<StandardRoutes \/>/);
   assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays\s*\/>/);
   assert.doesNotMatch(nodes, /el-collapse/);

@@ -32,7 +32,7 @@
   </el-card>
 
   <el-dialog v-model="visible" :title="$t(previousName ? 'xray.editOutbound' : 'xray.relayAdd')"
-    width="min(42rem, calc(100% - 2rem))" align-center class="hui-route-dialog" append-to-body
+    width="min(42rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body
     :close-on-click-modal="!saving" :close-on-press-escape="!saving" :show-close="!saving">
     <el-form label-position="top" :disabled="saving" @submit.prevent="save">
       <p class="hui-section-description mb-4">{{ $t("xray.relayHelp") }}</p>

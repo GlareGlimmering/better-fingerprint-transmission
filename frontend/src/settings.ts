@@ -32,7 +32,7 @@ interface DefaultSettings {
 const defaultSettings: DefaultSettings = {
   title: "BFT",
   layout: "left",
-  themeColor: "#409EFF",
+  themeColor: "#125E51",
   /**
    *  主题模式
    *

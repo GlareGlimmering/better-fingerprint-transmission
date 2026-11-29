@@ -48,9 +48,12 @@ test("exit IP is shown only when its identity was verified", () => {
   assert.deepEqual(relativeTestTime(0, 65_000), { value: 1, unit: "minutes" });
 });
 
-test("account create and edit share a responsive drawer", () => {
-  assert.match(accounts, /<el-drawer/);
-  assert.match(accounts, /:size="isMobile \? 'calc\(100% - 16px\)' : '500px'"/);
+test("account create and edit share a centered responsive dialog", () => {
+  assert.doesNotMatch(accounts, /<el-drawer/);
+  assert.match(accounts, /width="min\(42rem, calc\(100% - 2rem\)\)"/);
+  assert.match(accounts, /class="hui-dialog account-editor"\s+align-center/);
+  assert.match(accounts, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(accounts, /@media \(width < 38rem\)/);
   assert.match(accounts, /handleAdd/);
   assert.match(accounts, /handleUpdate/);
   assert.match(accounts, /account\.dangerZone/);
@@ -61,9 +64,10 @@ test("account create and edit share a responsive drawer", () => {
   assert.doesNotMatch(accounts, /class="account-dialog"/);
 });
 
-test("account drawer dismisses without saving", () => {
+test("account dialog dismisses without saving and preserves the form on a save error", () => {
   assert.match(accounts, /:close-on-click-modal="!accountSaving"/);
   assert.match(accounts, /watch\(\(\) => dialog\.value\.visible/);
+  assert.match(accounts, /v-if="accountSaveError" :title="accountSaveError"/);
   const close = accounts.slice(accounts.indexOf("const closeDialog ="), accounts.indexOf("const closeDialogKick ="));
   assert.match(close, /state\.dataForm = newAccountForm\(accountExpiryAfterMonths\(1\)\)/);
   assert.doesNotMatch(close, /saveAccountApi|updateAccountApi|submitForm/);
@@ -97,4 +101,11 @@ test("D9 labels exist in Chinese English and Russian", () => {
     assert.match(locale, /addressModeAuto:/);
     assert.match(locale, /legacyAddressWarning:/);
   }
+});
+
+test("shared dialogs keep the header and footer visible while the form scrolls", () => {
+  const style = read("../src/styles/index.scss");
+  assert.match(style, /max-height: calc\(100dvh - 2rem\)/);
+  assert.match(style, /\.el-dialog__body \{ min-height: 0; overflow: auto/);
+  assert.match(style, /prefers-reduced-motion: reduce/);
 });

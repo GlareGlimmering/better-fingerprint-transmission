@@ -1,7 +1,22 @@
-:root {
-  // 这里可以设置你自定义的颜色变量
-  // 这个是element主要按钮:active的颜色，当主题更改后此变量的值也随之更改
-  --el-color-primary-dark: #0d84ff;
+html:root {
+  --el-color-primary-light-3: color-mix(in srgb, var(--el-color-primary) 76%, var(--hui-surface));
+  --el-color-primary-light-5: color-mix(in srgb, var(--el-color-primary) 55%, var(--hui-surface));
+  --el-color-primary-light-7: color-mix(in srgb, var(--el-color-primary) 35%, var(--hui-surface));
+  --el-color-primary-light-8: color-mix(in srgb, var(--el-color-primary) 22%, var(--hui-surface));
+  --el-color-primary-light-9: color-mix(in srgb, var(--el-color-primary) 12%, var(--hui-surface));
+  --el-color-primary-dark-2: color-mix(in srgb, var(--el-color-primary) 80%, #000);
+}
+
+html:not(.dark) {
+  .el-alert--success.is-light {
+    background: #e0f4ea;
+    color: #135c49;
+  }
+
+  .el-alert--error.is-light {
+    background: #fff2f0;
+    color: #852732;
+  }
 }
 
 // 覆盖 element-plus 的样式

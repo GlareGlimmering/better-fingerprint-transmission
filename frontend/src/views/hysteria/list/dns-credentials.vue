@@ -13,7 +13,7 @@
       </div>
     </div>
     <el-button @click="edit('')">+</el-button>
-    <el-dialog v-model="editing" append-to-body width="min(420px, 95vw)" :title="$t('hysteria.config.acme.dns.config')" @closed="clearDraft">
+    <el-dialog v-model="editing" append-to-body width="min(420px, calc(100% - 2rem))" class="hui-dialog" align-center :title="$t('hysteria.config.acme.dns.config')" @closed="clearDraft">
       <el-form label-position="top">
         <el-form-item label="key">
           <el-input v-model="draftKey" :disabled="!!originalKey" />

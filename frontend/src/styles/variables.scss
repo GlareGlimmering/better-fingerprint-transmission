@@ -2,23 +2,29 @@
 
 :root {
   --hui-radius-sm: 8px;
-  --hui-radius-md: 12px;
-  --hui-radius-lg: 14px;
+  --hui-radius-md: 0.65rem;
+  --hui-radius-lg: 0.65rem;
   --hui-space-sm: 10px;
   --hui-space-md: 16px;
   --hui-space-lg: 20px;
   --hui-control-height: 36px;
-  --hui-header-height: 60px;
+  --hui-header-height: 4rem;
   --hui-sidebar-rail: 64px;
-  --hui-page-gutter: clamp(18px, 3vw, 40px);
-  --hui-canvas: #f5f7fb;
+  --hui-page-gutter: clamp(1rem, 4vw, 2.5rem);
+  --hui-canvas: #f1f5f3;
   --hui-surface: #fff;
-  --hui-border: #e2e8f0;
-  --hui-ink: #142136;
-  --hui-muted: #536279;
-  --hui-hover: #eef3fa;
+  --hui-input: #fbfdfc;
+  --hui-header: #112c2a;
+  --hui-header-text: #f1f5f3;
+  --hui-header-hover: #224740;
+  --hui-brand: #8be0c7;
+  --hui-focus: #237b68;
+  --hui-border: #d3dfda;
+  --hui-ink: #17292b;
+  --hui-muted: #486160;
+  --hui-hover: #e9f1ed;
   --hui-accent-soft: color-mix(in srgb, var(--el-color-primary) 12%, var(--hui-surface));
-  --hui-accent-ink: #214a85;
+  --hui-accent-ink: #125e51;
 }
 
 $sideBarWidth: 226px;
