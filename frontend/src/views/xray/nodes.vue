@@ -3,12 +3,14 @@
     <header class="hui-page-heading">
       <h1>{{ $t("route.xrayOutbound") }}</h1>
     </header>
-    <FixedUDPRelays :drawer-size="width <= 767 ? '100%' : '560px'" />
-    <el-collapse v-model="expanded">
-      <el-collapse-item :title="$t('xray.standardRoutes')" name="standard">
-        <StandardRoutes v-if="expanded.includes('standard')" />
-      </el-collapse-item>
-    </el-collapse>
+    <el-tabs v-model="activeLane">
+      <el-tab-pane :label="$t('xray.standardRoutes')" name="standard" lazy>
+        <StandardRoutes />
+      </el-tab-pane>
+      <el-tab-pane :label="$t('xray.strictRoutes')" name="strict" lazy>
+        <FixedUDPRelays :drawer-size="width <= 767 ? '100%' : '560px'" />
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
 
@@ -18,7 +20,7 @@ import FixedUDPRelays from "./fixed-udp-relays.vue";
 
 const StandardRoutes = defineAsyncComponent(() => import("./index.vue"));
 const { width } = useWindowSize();
-const expanded = ref<string[]>([]);
+const activeLane = ref("standard");
 </script>
 
 <style scoped>

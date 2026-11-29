@@ -1,7 +1,10 @@
 <template>
   <div class="hui-page hui-workspace xray-page">
     <header class="hui-page-heading">
-      <h2>{{ $t("xray.standardRoutes") }}</h2>
+      <div>
+        <h2 class="hui-section-title">{{ $t("xray.outboundList") }}</h2>
+        <p class="hui-section-description">{{ $t("xray.outboundListHelp") }}</p>
+      </div>
       <el-button type="primary" @click="openCreate">+ {{ $t("xray.addOutbound") }}</el-button>
     </header>
     <el-card shadow="never" class="hui-panel section-card">
@@ -43,14 +46,6 @@
     </div>
 
     <el-card shadow="never" class="hui-panel section-card">
-      <template #header>
-        <div class="section-header">
-          <div>
-            <h2 class="hui-section-title">{{ $t("xray.outboundList") }}</h2>
-            <p class="hui-section-description">{{ $t("xray.outboundListHelp") }}</p>
-          </div>
-        </div>
-      </template>
       <el-table v-loading="loading" :data="settings.outbounds" class="outbound-table hui-table">
         <el-table-column :label="$t('xray.name')" min-width="150"><template #default="scope"><el-tooltip :content="scope.row.name" placement="top"><span class="truncate-cell">{{ scope.row.name }}</span></el-tooltip></template></el-table-column>
         <el-table-column :label="$t('xray.protocol')" width="109"><template #default="scope">{{ protocolLabel(scope.row.protocol) }}</template></el-table-column>

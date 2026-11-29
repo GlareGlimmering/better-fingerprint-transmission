@@ -22,6 +22,7 @@ export default {
   },
   xray: {
     standardRoutes: "普通线路",
+    strictRoutes: "严格线路",
     legacyAccountReview: "以下账号使用普通线路。如需改用严格线路，请编辑账号，选择 WireGuard UDP 中继并保存。",
     legacyAccountCheckFailed: "无法核对使用独立运行时的账号绑定。",
     relayTitle: "严格线路 · WireGuard UDP 中继",
@@ -39,7 +40,7 @@ export default {
     applyConfirm: "应用已验证的草稿并仅启动或重启 出站运行组件？此操作不会修改 传输服务。", stopConfirm: "确定停止独立 出站运行组件 服务？", caUploaded: "CA 证书验证并保存成功",
     serviceTitle: "出站运行组件 服务状态", serviceHelp: "独立 systemd 服务；停止后依赖它的远程出站会中断。", runningState: "运行中", stoppedState: "已停止", notInstalledState: "未安装", serviceMissingState: "服务缺失", notAppliedState: "尚未应用", startService: "启动服务", restartService: "重启服务", stopService: "停止服务", viewLogs: "查看日志",
     outboundList: "出站节点", outboundListHelp: "添加节点后会自动生成 传输服务 映射；VLESS/HTTP 经独立 出站运行组件 适配端口，SOCKS5 使用 传输服务 原生出站。", addOutbound: "添加节点", editOutbound: "编辑节点", protocol: "协议", remoteAddress: "远端地址", localSocks: "底层映射", localSocksPort: "本地 SOCKS5 端口", enabled: "启用", lastTest: "最近测试", test: "测试",
-    configurationState: "配置状态与高级操作", pendingChanges: "存在尚未成功应用的修改", noPendingChanges: "当前页面没有待应用修改", lastApplied: "最近成功应用", applyChanges: "应用更改", advancedOperations: "高级操作", checkConfig: "检查配置", installKernel: "安装 / 更新内核", systemCaAvailable: "使用系统 CA 的出站无需上传证书", caMode: "CA 验证方式", systemCa: "系统 CA", customCa: "自定义 CA", sniHelp: "必须与远端 TLS 证书匹配。", socksHelp: "仅监听 127.0.0.1，且不能与其他出站重复。", caHelp: "始终验证证书，不会启用 allowInsecure。",
+    configurationState: "配置状态与高级操作", pendingChanges: "存在尚未成功应用的修改", noPendingChanges: "当前页面没有待应用修改", lastApplied: "最近成功应用", applyChanges: "应用更改", advancedOperations: "高级操作", checkConfig: "检查配置", installKernel: "安装 / 更新 Xray", systemCaAvailable: "使用系统 CA 的出站无需上传证书", caMode: "CA 验证方式", systemCa: "系统 CA", customCa: "自定义 CA", sniHelp: "必须与远端 TLS 证书匹配。", socksHelp: "仅监听 127.0.0.1，且不能与其他出站重复。", caHelp: "始终验证证书，不会启用 allowInsecure。",
     testResult: "出站连通性测试", exitIp: "出口 IP", testTime: "测试时间", recentSuccess: "最近测试成功", recentFailure: "最近测试失败", unsupported: "不支持", success: "成功", failed: "失败", lastTestOnly: "这里只显示最近一次测试结果，并非实时在线状态。", timeAgo: { seconds: "{count} 秒前", minutes: "{count} 分钟前", hours: "{count} 小时前", days: "{count} 天前" }, versionRequired: "请先填写固定出站运行组件版本", deleteConfirm: "确定删除出站 {name}？被 传输服务 引用时后端会拒绝。",
     tipStart: "使用当前已应用配置启动 出站运行组件。", tipRestart: "重启 出站运行组件 并重新加载当前已应用配置。", tipStop: "停止 出站运行组件；依赖它的远程出站将暂时不可用。", tipTest: "通过所选节点测试 TCP 和 UDP。", tipDelete: "删除此出站；仍被 传输服务 引用时会阻止删除。", tipApply: "保存、检查并应用配置；运行中的 出站运行组件 可能重启。", tipSaveDraft: "只保存编辑内容，不改变正在运行的 出站运行组件。", tipValidate: "让已安装的 出站运行组件 解析配置，不启动服务。", tipInstall: "安装或更新指定 出站运行组件 版本，不修改出站。",
     emptyNodes: "尚未添加出站节点。", basicFields: "基本信息", authenticationFields: "认证与安全", routingFields: "底层路由", nameHelp: "名称用于账户绑定，创建后应保持稳定。", nativeSocksHelp: "SOCKS5 节点由 传输服务 原生出站直接连接，不创建本地 出站运行组件 适配端口。",

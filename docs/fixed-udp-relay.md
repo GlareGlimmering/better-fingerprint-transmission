@@ -1,6 +1,17 @@
 # Fixed UDP relays
 
-An instance can serve standard and strict routes simultaneously. **Standard routes** keep the existing client configuration and VLESS/TLS adapter. Use **Outbound Nodes → Standard routes** to add or maintain these nodes.
+An instance can serve standard and strict routes simultaneously. **Outbound Nodes** opens on **Standard routes**. Select the **Strict routes** tab to manage fixed UDP relays.
+
+## Standard routes
+
+Existing accounts keep their client configuration and outbound bindings. To set up a new VLESS/TLS route, open **Outbound Nodes → Standard routes**:
+
+1. Select **Install / update Xray** if the runtime is missing.
+2. Upload the issuing CA under **Configuration and advanced operations** if the remote certificate uses a private CA.
+3. Select **Add node → VLESS**. Enter its address, port, UUID, and TLS server name. Select the appropriate CA mode, then save to apply.
+4. Verify that the runtime is running and test the node. In **Accounts**, choose **Standard route** and bind the account to the saved node.
+
+## Strict routes
 
 1. In **Outbound Nodes → Strict routes**, add a **WireGuard UDP relay** with the receiver's IPv4 address and UDP port.
 2. In **Accounts**, create or edit an account. Select **Strict route · WireGuard UDP relay**, choose the node, and save. Changing the account's route is an explicit operation. A strict route stops forwarding when its bound receiver becomes unavailable.
