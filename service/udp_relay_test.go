@@ -125,7 +125,18 @@ func TestChangeFixedUDPRelayOnFreshInstall(t *testing.T) {
 		t.Skip("shell fixture requires Linux")
 	}
 	dir := t.TempDir()
-	t.Chdir(dir)
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(cwd); err != nil {
+			t.Error(err)
+		}
+	})
 	t.Setenv("HUI_DATA", dir)
 	if err := dao.InitSqliteSchema(); err != nil {
 		t.Fatal(err)
