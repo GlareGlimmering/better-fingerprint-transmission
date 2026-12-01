@@ -490,7 +490,7 @@
       <p>{{ $t("account.relayExportHelp") }}</p>
       <el-form label-position="top" :disabled="relayExporting" @submit.prevent="downloadRelayProfile">
         <el-form-item :label="$t('account.relayLocalPort')" required>
-          <el-input-number v-model="relayLocalPort" :min="1" :max="65535" :precision="0" />
+          <el-input-number v-model="relayLocalPort" :controls="false" :min="1" :max="65535" :precision="0" />
         </el-form-item>
         <el-form-item :label="$t('account.relayServerName')">
           <el-input v-model.trim="relayServerName" :maxlength="253" autocomplete="off" />

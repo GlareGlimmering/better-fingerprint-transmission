@@ -109,15 +109,7 @@ func ChangeFixedUDPRelay(previous string, next *FixedUDPRelay) error {
 		if err := changeFixedUDPRelay(&config, previous, next, accounts); err != nil {
 			return err
 		}
-		// Before the transport is configured, save the relay for the initial
-		// transport form without writing an incomplete runtime config.
-		if (config.Listen == nil || strings.TrimSpace(*config.Listen) == "") && !Hysteria2IsRunning() {
-			if err := validateUDPRelayKernel(config, util.GetHysteria2BinPath()); err != nil {
-				return err
-			}
-			return SetHysteria2Config(config)
-		}
-		return applyHysteria2Config(config, defaultHysteria2ConfigApplyOps())
+		return saveHysteria2OutboundChange(config)
 	})
 }
 

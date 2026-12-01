@@ -22,9 +22,7 @@ type AccountUpdateResult struct {
 }
 
 var accountHysteria2IsRunning = Hysteria2IsRunning
-var accountApplyHysteria2Config = func(config bo.Hysteria2ServerConfig) error {
-	return applyHysteria2Config(config, defaultHysteria2ConfigApplyOps())
-}
+var accountApplyHysteria2Config = saveHysteria2OutboundChange
 
 func PageAccount(accountPageDto dto.AccountPageDto) ([]entity.Account, int64, error) {
 	return dao.PageAccount(accountPageDto)

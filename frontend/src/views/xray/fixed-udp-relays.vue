@@ -47,7 +47,7 @@
         </el-col>
         <el-col :xs="24" :sm="9">
           <el-form-item :label="$t('xray.relayUDPPort')" required>
-            <el-input-number v-model="draft.port" :min="1" :max="65535" :precision="0" class="relay-port" />
+            <el-input-number v-model="draft.port" :controls="false" :min="1" :max="65535" :precision="0" class="relay-port" />
           </el-form-item>
         </el-col>
       </el-row>

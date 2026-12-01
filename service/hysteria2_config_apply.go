@@ -46,6 +46,31 @@ func applyHysteria2ConfigSerialized(config bo.Hysteria2ServerConfig, ops hysteri
 	return applyHysteria2Config(config, ops)
 }
 
+// saveHysteria2OutboundChange requires the config apply mutex.
+func saveHysteria2OutboundChange(config bo.Hysteria2ServerConfig) error {
+	if (config.Listen != nil && strings.TrimSpace(*config.Listen) != "") || Hysteria2IsRunning() {
+		return applyHysteria2Config(config, defaultHysteria2ConfigApplyOps())
+	}
+
+	// An unconfigured transport can store routes and bindings before the
+	// listener and Traffic Stats settings are available.
+	config, err := PrepareHysteria2OutboundConfig(config)
+	if err != nil {
+		return err
+	}
+	if err := EnsureHysteria2UserRoutingCompatible(config); err != nil {
+		return err
+	}
+	if err := validateUDPRelayKernel(config, util.GetHysteria2BinPath()); err != nil {
+		return err
+	}
+	data, err := yaml.Marshal(config)
+	if err != nil {
+		return err
+	}
+	return persistHysteria2ConfigYAML(data)
+}
+
 func defaultHysteria2ConfigApplyOps() hysteria2ConfigApplyOps {
 	return hysteria2ConfigApplyOps{
 		prepare:     prepareHysteria2ConfigYAML,

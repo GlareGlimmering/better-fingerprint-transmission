@@ -141,19 +141,6 @@ func persistHysteria2ConfigYAML(yamlConfig []byte) error {
 	return dao.UpdateConfig([]string{constant.Hysteria2Config}, map[string]interface{}{"value": string(yamlConfig)})
 }
 
-func SetHysteria2Config(hysteria2ServerConfig bo.Hysteria2ServerConfig) error {
-	var err error
-	hysteria2ServerConfig, err = PrepareHysteria2OutboundConfig(hysteria2ServerConfig)
-	if err != nil {
-		return err
-	}
-	config, err := yaml.Marshal(&hysteria2ServerConfig)
-	if err != nil {
-		return err
-	}
-	return dao.UpdateConfig([]string{constant.Hysteria2Config}, map[string]interface{}{"value": string(config)})
-}
-
 func UpsertConfig(configs []entity.Config) error {
 	filtered := make([]entity.Config, 0, len(configs))
 	for _, config := range configs {

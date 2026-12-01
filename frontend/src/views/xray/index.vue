@@ -95,7 +95,7 @@
         <div class="form-section-title">{{ $t("xray.basicFields") }}</div>
         <el-form-item :label="$t('xray.protocol')" prop="protocol"><el-select v-model="editor.protocol" :disabled="!!editingId" class="full-width"><el-option label="VLESS" value="vless" /><el-option label="HTTP Proxy" value="http" /><el-option label="SOCKS5 Proxy" value="socks5" /></el-select><div class="field-help">{{ $t(`xray.protocolHelp.${editor.protocol}`) }}</div></el-form-item>
         <el-form-item :label="$t('xray.name')" prop="name"><el-input v-model="editor.name" maxlength="64" show-word-limit /><div class="field-help">{{ $t("xray.nameHelp") }}</div></el-form-item>
-        <el-row :gutter="12"><el-col :xs="24" :sm="16"><el-form-item :label="$t('xray.address')" prop="address"><el-input v-model="editor.address" /></el-form-item></el-col><el-col :xs="24" :sm="8"><el-form-item :label="$t('xray.port')" prop="port"><el-input-number v-model="editor.port" :min="1" :max="65535" class="full-width" /></el-form-item></el-col></el-row>
+        <el-row :gutter="12"><el-col :xs="24" :sm="16"><el-form-item :label="$t('xray.address')" prop="address"><el-input v-model="editor.address" /></el-form-item></el-col><el-col :xs="24" :sm="8"><el-form-item :label="$t('xray.port')" prop="port"><el-input-number v-model="editor.port" :controls="false" :min="1" :max="65535" class="full-width" /></el-form-item></el-col></el-row>
         <div class="form-section-title">{{ $t("xray.authenticationFields") }}</div>
         <template v-if="editor.protocol === 'vless'">
           <el-form-item :label="$t('xray.uuid')" prop="uuid"><el-input v-model="editor.uuid" type="password" show-password :placeholder="editor.uuidSet ? $t('xray.uuidUnchanged') : $t('xray.uuidRequired')" autocomplete="new-password" /></el-form-item>
@@ -107,7 +107,7 @@
           <el-form-item :label="$t('xray.password')"><el-input v-model="editor.password" type="password" show-password :placeholder="editor.passwordSet ? $t('xray.passwordUnchanged') : ''" autocomplete="new-password" /></el-form-item>
         </template>
         <div class="form-section-title">{{ $t("xray.routingFields") }}</div>
-        <el-form-item v-if="editor.protocol !== 'socks5'" :label="$t('xray.localSocksPort')" prop="socksPort"><el-input-number v-model="editor.socksPort" :min="1024" :max="65535" class="full-width" /><div class="field-help">{{ $t("xray.socksHelp") }}</div></el-form-item>
+        <el-form-item v-if="editor.protocol !== 'socks5'" :label="$t('xray.localSocksPort')" prop="socksPort"><el-input-number v-model="editor.socksPort" :controls="false" :min="1024" :max="65535" class="full-width" /><div class="field-help">{{ $t("xray.socksHelp") }}</div></el-form-item>
         <el-alert v-else :title="$t('xray.nativeSocksHelp')" type="info" :closable="false" show-icon />
         <el-form-item :label="$t('xray.enabled')"><el-switch v-model="editor.enabled" /></el-form-item>
       </el-form>

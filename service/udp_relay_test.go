@@ -146,7 +146,8 @@ func TestChangeFixedUDPRelayOnFreshInstall(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(kernel), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(kernel, []byte("#!/bin/sh\nprintf '%s' '{\"udpRelay\":1}'\n"), 0700); err != nil {
+	kernelScript := "#!/bin/sh\nif [ \"$2\" = --json ]; then\nprintf '%s' '{\"udpRelay\":1}'\nelse\nprintf 'Version: %s\\n' '" + util.ManagedHysteria2Version() + "'\nfi\n"
+	if err := os.WriteFile(kernel, []byte(kernelScript), 0700); err != nil {
 		t.Fatal(err)
 	}
 
@@ -169,6 +170,26 @@ func TestChangeFixedUDPRelayOnFreshInstall(t *testing.T) {
 		t.Fatal("saving the relay should leave the transport unconfigured and stopped")
 	}
 
+	username := "relay-account"
+	result, err := SaveAccountWithResult(entity.Account{Username: &username, Outbound: &relay.Name}, nil)
+	if err != nil || !result.OutboundChanged || result.Hysteria2Running || result.RuntimeApplied {
+		t.Fatalf("save account before configuring transport: %+v, %v", result, err)
+	}
+	account, err := dao.GetAccount("username = ?", username)
+	if err != nil || AccountOutbound(account) != relay.Name {
+		t.Fatalf("account binding did not persist: %v", err)
+	}
+	if _, err := os.Stat(constant.Hysteria2ConfigPath); !os.IsNotExist(err) {
+		t.Fatalf("saving the binding should not create a runtime YAML: %v", err)
+	}
+	config, err = GetHysteria2Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.UserOutbounds[username] != relay.Name || config.TrafficStats != nil {
+		t.Fatal("expected the binding in the saved draft without runtime settings")
+	}
+
 	startTestHysteria2AuthListener(t)
 	listen, stats := ":443", "127.0.0.1:9999"
 	config.Listen = &listen
@@ -181,7 +202,14 @@ func TestChangeFixedUDPRelayOnFreshInstall(t *testing.T) {
 		t.Fatalf("initial transport config lost the saved relay: %+v, %v", inventory, err)
 	}
 	data, err := os.ReadFile(constant.Hysteria2ConfigPath)
-	if err != nil || strings.Contains(string(data), "udpRelay") {
-		t.Fatalf("only bound relays should enter runtime YAML: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var applied bo.Hysteria2ServerConfig
+	if err := yaml.Unmarshal(data, &applied); err != nil {
+		t.Fatal(err)
+	}
+	if applied.UserOutbounds[username] != relay.Name || !hasUDPRelay(applied) || applied.TrafficStats == nil {
+		t.Fatal("initial transport configuration lost the account's fixed relay")
 	}
 }
