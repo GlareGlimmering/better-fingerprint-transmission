@@ -8,8 +8,11 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+	"h-ui/dao"
 	"h-ui/model/bo"
+	"h-ui/model/constant"
 	"h-ui/model/entity"
+	"h-ui/util"
 )
 
 func TestUDPRelayRuntimeRequiresBinding(t *testing.T) {
@@ -114,5 +117,60 @@ func TestFixedUDPRelayEditAndDeleteRespectBindings(t *testing.T) {
 	}
 	if len(config.Outbounds) != 1 || *config.Outbounds[0].Name != "DIRECT" {
 		t.Fatalf("unexpected surviving outbounds: %#v", config.Outbounds)
+	}
+}
+
+func TestChangeFixedUDPRelayOnFreshInstall(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("shell fixture requires Linux")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("HUI_DATA", dir)
+	if err := dao.InitSqliteSchema(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dao.CloseSqliteDB() })
+	kernel := util.GetHysteria2BinPath()
+	if err := os.MkdirAll(filepath.Dir(kernel), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(kernel, []byte("#!/bin/sh\nprintf '%s' '{\"udpRelay\":1}'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	relay := &FixedUDPRelay{Name: "WG", Addr: "192.0.2.10:51820"}
+	if err := ChangeFixedUDPRelay("", relay); err != nil {
+		t.Fatalf("save relay before configuring transport: %v", err)
+	}
+	inventory, err := ListFixedUDPRelays()
+	if err != nil || !inventory.Supported || len(inventory.Relays) != 1 || inventory.Relays[0] != *relay {
+		t.Fatalf("unexpected persisted relay inventory: %+v, %v", inventory, err)
+	}
+	if _, err := os.Stat(constant.Hysteria2ConfigPath); !os.IsNotExist(err) {
+		t.Fatalf("saving the relay should not create a runtime YAML: %v", err)
+	}
+	config, err := GetHysteria2Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Listen != nil || config.TrafficStats != nil || Hysteria2IsRunning() {
+		t.Fatal("saving the relay should leave the transport unconfigured and stopped")
+	}
+
+	startTestHysteria2AuthListener(t)
+	listen, stats := ":443", "127.0.0.1:9999"
+	config.Listen = &listen
+	config.TrafficStats = &bo.ServerConfigTrafficStats{Listen: &stats}
+	if err := ApplyHysteria2Config(config); err != nil {
+		t.Fatalf("save transport config after creating relay: %v", err)
+	}
+	inventory, err = ListFixedUDPRelays()
+	if err != nil || len(inventory.Relays) != 1 || inventory.Relays[0] != *relay {
+		t.Fatalf("initial transport config lost the saved relay: %+v, %v", inventory, err)
+	}
+	data, err := os.ReadFile(constant.Hysteria2ConfigPath)
+	if err != nil || strings.Contains(string(data), "udpRelay") {
+		t.Fatalf("only bound relays should enter runtime YAML: %v", err)
 	}
 }
