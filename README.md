@@ -4,13 +4,13 @@
 
 Better Fingerprint Transmission (BFT) is a Linux testbed for studying how observable network characteristics change as data traverses multiple servers. The panel manages transport settings, outbound routes, experiment accounts, and connection logs. Use it to reproduce a route, then compare captures from controlled observation points with a direct baseline. The testbed does not measure or guarantee fingerprint preservation on its own.
 
-## Install or update to BFT v1.0.3
+## Install the latest stable release
 
-Use a dedicated Linux AMD64 host with systemd. BFT starts a separate release line and reuses legacy service and data paths for compatibility. Use the pinned installer on a fresh host or to upgrade a running standard BFT installation.
+Use a dedicated Linux AMD64 host with systemd. BFT starts a separate release line and reuses legacy service and data paths for compatibility. On a fresh host, download and run the installer from the latest stable release.
 
 ```sh
-curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v1.0.3/install.sh -o bft-install.sh &&
-sudo bash bft-install.sh --version v1.0.3
+curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/latest/download/install.sh -o bft-install.sh &&
+sudo bash bft-install.sh
 ```
 
 Use `bft version` to verify the installed release. The panel listens on `http://127.0.0.1:8000`. Use an SSH local forward for initial access. See the [operations guide](docs/OPERATIONS.md) for commands, updates, and an experiment outline.
