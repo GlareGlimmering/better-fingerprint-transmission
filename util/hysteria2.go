@@ -47,8 +47,39 @@ func DownloadHysteria2(version string) error {
 		downloadAsset:   downloadHysteria2Asset,
 		versionAt:       Hysteria2VersionAt,
 	}
+	if !usesPairedKernelAsset(constant.Version) {
+		deps.releaseAssetURL = func(_, _, _, _ string) (string, error) {
+			return "", errors.New("a development build requires the local pinned BFT Core asset")
+		}
+	}
 	deps = managedHysteria2DownloadPolicy(constant.Version, deps)
 	return downloadHysteria2WithDependencies(version, deps)
+}
+
+func InstallPairedHysteria2File(source string) error {
+	version, digest := constant.ManagedHysteria2Pin()
+	return installHysteria2Binary(GetHysteria2BinPath(), digest, func(dest string) error {
+		input, err := os.Open(source)
+		if err != nil {
+			return err
+		}
+		defer input.Close()
+		output, err := os.OpenFile(dest, os.O_WRONLY|os.O_TRUNC, 0755)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(output, input)
+		return errors.Join(copyErr, output.Sync(), output.Close())
+	}, func(path string) error {
+		installed, err := Hysteria2VersionAt(path)
+		if err != nil {
+			return err
+		}
+		if installed != version {
+			return fmt.Errorf("paired kernel reports %q, expected %q", installed, version)
+		}
+		return nil
+	})
 }
 
 func ManagedHysteria2Version() string {
@@ -73,7 +104,7 @@ func managedHysteria2DownloadPolicy(panelVersion string, deps hysteria2DownloadD
 		if _, err := platformAsset(); err != nil {
 			return "", err
 		}
-		return "hysteria-linux-amd64", nil
+		return constant.ManagedKernelAsset(), nil
 	}
 	resolve := deps.releaseAssetURL
 	deps.releaseAssetURL = func(owner, _, _, asset string) (string, error) {
@@ -220,7 +251,7 @@ func Hysteria2VersionAt(path string) (string, error) {
 }
 
 func parseHysteria2Version(output string) (string, error) {
-	pattern := regexp.MustCompile(`v\d+\.\d+\.\d+(?:-hui\.\d+(?:-dev)?)?`)
+	pattern := regexp.MustCompile(`v\d+\.\d+\.\d+(?:-hui\.\d+(?:-dev)?|-(?:trc|rc)\.\d+)?`)
 	version := pattern.FindString(output)
 	if version == "" {
 		return "", errors.New("Hysteria2 version output is not recognized")

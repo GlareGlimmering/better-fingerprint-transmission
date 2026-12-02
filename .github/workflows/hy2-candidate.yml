@@ -7,19 +7,11 @@ on:
         description: Official tag without app/, for example v2.14.0
         type: string
       candidate_sha:
-        description: Full reviewed merge commit on the BFT kernel fork (after resolving conflicts)
+        description: Full reviewed BFT commit containing the integrated kernel/ tree
         type: string
       candidate_version:
-        description: Optional v2.x.y-hui.N-dev version
+        description: Optional BFT Core prerelease version
         type: string
-  push:
-    branches:
-      - 'feature/hy2-kernel-pipeline'
-    paths:
-      - '.github/workflows/hy2-candidate.yml'
-      - 'model/constant/hy2-pair.json'
-      - 'scripts/hy2-candidate.py'
-
 permissions:
   contents: read
 
@@ -31,6 +23,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Install kernel test dependencies
         run: sudo apt-get update && sudo apt-get install -y iproute2 iptables openssl
       - name: Prepare isolated source and detect conflicts

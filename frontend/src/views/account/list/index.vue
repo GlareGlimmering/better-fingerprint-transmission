@@ -7,7 +7,7 @@
 
     <section class="hui-surface accounts-panel">
       <div class="account-filters">
-      <el-form ref="queryFormRef" :model="queryParams" :inline="true">
+      <el-form :model="queryParams" :inline="true">
         <el-form-item :label="$t('account.remark')" prop="remark">
           <el-input
             v-model="queryParams.remark"
@@ -37,7 +37,6 @@
 
         <div class="filter-actions">
           <el-button :icon="Search" @click="handleQuery">{{ $t("common.search") }}</el-button>
-          <el-button text :icon="Refresh" @click="resetQuery">{{ $t("common.reset") }}</el-button>
         </div>
       </el-form>
       </div>
@@ -67,7 +66,8 @@
                 <button type="button" class="account-name" :title="row.username" @click.stop="handleUpdate(row)">{{ row.username }}</button>
                 <small v-if="isMobile" class="account-summary">
                   {{ row.deleted !== 0 ? $t("common.disable") : (row.online ? $t("account.online") : $t("account.offline")) }}
-                  · {{ row.outbound || $t("account.unbound") }}
+                  · <RouteIcon :kind="outboundLane(row.outbound)" />
+                  {{ row.outbound || $t("account.unbound") }}
                   · {{ formatTrafficG(row.upload + row.download) }}
                 </small>
               </div>
@@ -98,6 +98,7 @@
         >
           <template #default="scope">
             <span class="outbound-name" :class="{ unbound: !scope.row.outbound }">
+              <RouteIcon :kind="outboundLane(scope.row.outbound)" />
               {{ scope.row.outbound || $t("account.unbound") }}
             </span>
           </template>
@@ -169,7 +170,10 @@
     <el-dialog
       v-model="routingBindingsVisible"
       :title="$t('account.bindUnassigned')"
-      :width="useFullscreenDialog ? 'calc(100% - 24px)' : '480px'"
+      width="min(480px, calc(100% - 2rem))"
+      class="hui-dialog"
+      align-center
+      append-to-body
       :close-on-click-modal="!routingBindingsSaving"
       :close-on-press-escape="!routingBindingsSaving"
       :show-close="!routingBindingsSaving"
@@ -184,7 +188,7 @@
             style="width: 100%"
             @update:model-value="routingBindings.set(username, $event)"
           >
-            <el-option v-for="item in outboundOptions" :key="item.name" :label="item.name" :value="item.name" />
+            <el-option v-for="item in ordinaryOutboundOptions" :key="item.name" :label="item.name" :value="item.name" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -196,11 +200,12 @@
       </template>
     </el-dialog>
 
-    <el-drawer
+    <el-dialog
       :title="dialog.title"
       v-model="dialog.visible"
-      :size="isMobile ? '100%' : '500px'"
-      class="account-drawer"
+      width="min(42rem, calc(100% - 2rem))"
+      class="hui-dialog account-editor"
+      align-center
       append-to-body
       destroy-on-close
       :close-on-click-modal="!accountSaving"
@@ -211,11 +216,13 @@
         ref="dataFormRef"
         :rules="dataForm.id === undefined ? dataFormAddRules : dataFormUpdateRules"
         :model="dataForm"
+        :disabled="accountSaving"
+        class="account-editor-form"
         label-position="top"
       >
         <el-alert
           v-if="drawerAccount"
-          class="account-usage"
+          class="account-usage editor-wide"
           type="info"
           :closable="false"
           :title="`${$t('account.trafficUsed')}: ${formatTrafficG(drawerAccount.upload + drawerAccount.download)} · ${$t('account.trafficRemaining')}: ${drawerAccount.quota < 0 ? '∞' : formatTrafficG(drawerAccount.quota - drawerAccount.upload - drawerAccount.download)} · ${$t('account.device')}: ${drawerAccount.device}/${drawerAccount.deviceNo}`"
@@ -254,26 +261,45 @@
         </el-form-item>
         <el-alert
           v-if="dataForm.role === 'user' && dataForm.username && !legacyHomeProxyUsername.test(dataForm.username)"
-          class="account-usage"
+          class="account-usage editor-wide"
           type="warning"
           :closable="false"
           :title="$t('account.homeProxyUsernameWarning')"
         />
         <el-alert
           v-else-if="dataForm.role === 'user' && !dataForm.conPass && savedHomeProxyCredentialIncompatible"
-          class="account-usage"
+          class="account-usage editor-wide"
           type="warning"
           :closable="false"
           :title="$t('account.homeProxyCredentialWarning')"
         />
         <el-alert
           v-if="dataForm.role === 'user' && dataForm.id !== undefined && dataForm.conPass"
-          class="account-usage"
+          class="account-usage editor-wide"
           type="info"
           :closable="false"
           :title="$t('account.homeProxyRotationNotice')"
         />
-        <el-form-item :label="$t('account.outbound')" prop="outbound">
+        <el-form-item v-if="dataForm.role !== 'admin'" :label="$t('account.kind')" class="editor-wide">
+          <div class="account-kind-options">
+            <el-radio-group v-if="!savedRelayBinding" v-model="relayAccount" @change="changeAccountKind">
+              <el-radio :label="false">{{ $t("account.kindProxy") }}</el-radio>
+              <el-radio :label="true">{{ $t("account.kindRelay") }}</el-radio>
+            </el-radio-group>
+            <el-tag v-else>{{ $t("account.kindRelay") }}</el-tag>
+            <el-tooltip :content="$t('account.fingerprintRouteHelp')" popper-class="fingerprint-route-tooltip" placement="top" :trigger="['hover', 'focus']">
+              <button type="button" class="fingerprint-route-help" :aria-label="$t('account.fingerprintRouteHelp')">
+                <i-ep-question-filled aria-hidden="true" />
+              </button>
+            </el-tooltip>
+          </div>
+          <div v-if="relayAccount" class="form-tip">{{ $t("account.relayHelp") }}</div>
+          <el-button v-if="savedRelayBinding && drawerAccount?.deleted === 0 && drawerAccount.outbound === dataForm.outbound && !unavailableBinding"
+            link type="primary" @click="showRelayExport">
+            {{ $t("account.relayExport") }}
+          </el-button>
+        </el-form-item>
+        <el-form-item :label="$t('account.outbound')" prop="outbound" class="editor-wide" :required="relayAccount">
           <el-select
             v-model="dataForm.outbound"
             :loading="outboundOptionsLoading"
@@ -293,7 +319,13 @@
           <div v-if="outboundFormState.admin" class="form-tip">
             {{ $t("account.outboundAdminOnly") }}
           </div>
-          <div v-else-if="outboundFormState.noOptions" class="form-tip">
+          <div v-else-if="relayAccount && outboundFormState.noOptions && !outboundOptionsLoading && !outboundOptionsFailed" class="form-tip">
+            {{ $t("account.relayOutboundMissing") }}
+            <el-button link type="primary" @click="openHysteriaSettings">
+              {{ $t("account.configureRelayOutbound") }}
+            </el-button>
+          </div>
+          <div v-else-if="!relayAccount && outboundFormState.noOptions" class="form-tip">
             {{ $t("account.outboundUnavailable") }}
             <el-button link type="primary" @click="openHysteriaSettings">
               {{ $t("account.configureOutbounds") }}
@@ -308,7 +340,7 @@
           <div v-if="outboundExcludedCount > 0" class="form-tip">{{ $t('account.outboundHistoricalExcluded') }}</div>
         </el-form-item>
         <template v-if="creationBindingUsers.length">
-          <p class="form-tip">{{ $t("account.bindUnassignedOnCreate") }}</p>
+          <p class="form-tip editor-wide">{{ $t("account.bindUnassignedOnCreate") }}</p>
           <el-form-item v-for="username in creationBindingUsers" :key="username" :label="username" required>
             <el-select
               :model-value="creationBindings.get(username)"
@@ -316,11 +348,11 @@
               style="width: 100%"
               @update:model-value="creationBindings.set(username, $event)"
             >
-              <el-option v-for="item in outboundOptions" :key="item.name" :label="item.name" :value="item.name" />
+              <el-option v-for="item in ordinaryOutboundOptions" :key="item.name" :label="item.name" :value="item.name" />
             </el-select>
           </el-form-item>
         </template>
-        <el-form-item :label="$t('account.quota')" prop="quota">
+        <el-form-item :label="$t('account.quota')" prop="quota" class="editor-wide">
           <el-switch
             v-model="unlimitedQuota"
             :inactive-text="$t('account.quotaUnlimited')"
@@ -352,10 +384,10 @@
             :controls="false"
             :precision="0"
             clearable
-            style="width: 220px"
+            style="width: 100%"
           />
         </el-form-item>
-        <el-form-item :label="$t('account.expireTime')" prop="expireTime">
+        <el-form-item :label="$t('account.expireTime')" prop="expireTime" class="editor-wide">
           <el-date-picker
             v-model="accountExpiryDate"
             type="datetime"
@@ -377,7 +409,7 @@
             <el-radio :label="1">{{ $t("common.disable") }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item :label="$t('account.remark')" prop="remark">
+        <el-form-item :label="$t('account.remark')" prop="remark" class="editor-wide">
           <el-input
             v-model="dataForm.remark"
             type="textarea"
@@ -398,19 +430,21 @@
           <el-button type="danger" plain @click="handleDelete(drawerAccount)">{{ $t("common.delete") }}</el-button>
         </el-space>
       </div>
+      <el-alert v-if="accountSaveError" :title="accountSaveError" type="error" show-icon :closable="false" class="account-save-error" />
       <template #footer>
-        <div class="drawer-footer">
+        <div class="editor-footer">
           <el-button :disabled="accountSaving" @click="closeDialog">{{ $t("common.cancel") }}</el-button>
-          <el-button type="primary" :loading="accountSaving" :disabled="accountSaving || passwordGenerating || !creationBindingsComplete" @click="submitForm">{{ $t("common.save") }}</el-button>
+          <el-button type="primary" :loading="accountSaving" :disabled="accountSaving || passwordGenerating || !creationBindingsComplete || !relayBindingReady" @click="submitForm">{{ $t("common.save") }}</el-button>
         </div>
       </template>
-    </el-drawer>
+    </el-dialog>
 
     <el-dialog
       :title="dialogKick.title"
       v-model="dialogKick.visible"
-      width="min(600px, calc(100vw - 24px))"
-      :fullscreen="useFullscreenDialog"
+      width="min(600px, calc(100% - 2rem))"
+      class="hui-dialog"
+      align-center
       append-to-body
       @close="closeDialogKick"
     >
@@ -446,10 +480,36 @@
     </el-dialog>
 
     <el-dialog
+      v-model="relayExportVisible"
+      :title="$t('account.relayExport')"
+      width="min(460px, calc(100% - 2rem))"
+      class="hui-dialog"
+      align-center
+      append-to-body
+    >
+      <p>{{ $t("account.relayExportHelp") }}</p>
+      <el-form label-position="top" :disabled="relayExporting" @submit.prevent="downloadRelayProfile">
+        <el-form-item :label="$t('account.relayLocalPort')" required>
+          <el-input-number v-model="relayLocalPort" :controls="false" :min="1" :max="65535" :precision="0" />
+        </el-form-item>
+        <el-form-item :label="$t('account.relayServerName')">
+          <el-input v-model.trim="relayServerName" :maxlength="253" autocomplete="off" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="relayExportVisible = false">{{ $t("common.cancel") }}</el-button>
+        <el-button type="primary" :disabled="!relayLocalPort" :loading="relayExporting" @click="downloadRelayProfile">
+          {{ $t("account.relayDownload") }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
       :title="qrCodeDialog.title"
       v-model="qrCodeDialog.visible"
-      width="min(600px, calc(100vw - 24px))"
-      :fullscreen="useFullscreenDialog"
+      width="min(600px, calc(100% - 2rem))"
+      class="hui-dialog"
+      align-center
       append-to-body
       @close="qrCodeDialog.visible = false"
     >
@@ -494,8 +554,10 @@ import {
   generateConnectionPasswordApi,
   getConnectionPasswordApi,
   bindUnassignedOutboundsApi,
+  exportRelayClientProfileApi,
 } from "@/api/account";
-import { Document, Link, Search, Plus, Refresh, View } from "@element-plus/icons-vue";
+import RouteIcon from "@/components/RouteIcon.vue";
+import { Document, Link, Search, Plus, View } from "@element-plus/icons-vue";
 import {
   timestampToCompactDateTime,
   timestampToFullDateTimeWithZone,
@@ -534,8 +596,8 @@ const { t } = useI18n();
 const router = useRouter();
 const { width: viewportWidth } = useWindowSize();
 const isMobile = computed(() => viewportWidth.value < 768);
-const useFullscreenDialog = computed(() => viewportWidth.value < 520);
 const accountSaving = ref(false);
+const accountSaveError = ref("");
 const routingBindingsVisible = ref(false);
 const routingBindingsSaving = ref(false);
 const routingBindingUsers = ref<string[]>([]);
@@ -554,7 +616,6 @@ const outboundOptionsLoading = ref(false);
 const outboundOptionsFailed = ref(false);
 const outboundExcludedCount = ref(0);
 let outboundOptionsRequest: Promise<void> | undefined;
-const queryFormRef = ref(ElForm); // 查询表单
 const dataFormRef = ref(ElForm); // 用户表单
 const kickFormRef = ref(ElForm); // 下线表单
 
@@ -729,16 +790,67 @@ const routingStatusDescription = computed(() => {
   return parts.join(" · ");
 });
 
+const relayAccount = ref(false);
+const unavailableOutboundOptions = ref<AccountOutboundOption[]>([]);
+const outboundLanes = computed(() => new Map(
+  [...unavailableOutboundOptions.value, ...state.outboundOptions].map(item => [
+    item.name.toLowerCase(), item.type === "udprelay" ? "relay" : "standard",
+  ] as const)
+));
+const outboundLane = (name?: string) => outboundLanes.value.get(name?.toLowerCase() ?? "");
+const ordinaryOutboundOptions = computed(() => buildAccountOutboundFormState(state.outboundOptions, "user").options);
+const changeAccountKind = () => {
+  state.dataForm.outbound = relayAccount.value ? "" : (drawerAccount.value?.outbound ?? "");
+  creationBindings.clear();
+};
 const outboundFormState = computed(() =>
   buildAccountOutboundFormState(
     state.outboundOptions,
-    state.dataForm.role
+    state.dataForm.role,
+    relayAccount.value
   )
+);
+const relayBindingReady = computed(() =>
+  !relayAccount.value || outboundFormState.value.options.some(item => item.name.toLowerCase() === state.dataForm.outbound.toLowerCase())
 );
 const drawerAccount = computed(() =>
   state.records.find(item => item.id === state.dataForm.id)
 );
+const savedRelayBinding = computed(() =>
+  [...state.outboundOptions, ...unavailableOutboundOptions.value].some(item =>
+    item.type === "udprelay" && item.name.toLowerCase() === drawerAccount.value?.outbound?.toLowerCase()
+  )
+);
 const unavailableBinding = computed(() => hasUnavailableBinding(state.outboundOptions, state.dataForm.outbound));
+const relayExportVisible = ref(false);
+const relayExporting = ref(false);
+const relayLocalPort = ref<number | undefined>(51821);
+const relayServerName = ref("");
+const showRelayExport = () => {
+  relayServerName.value = "";
+  relayExportVisible.value = true;
+};
+const downloadRelayProfile = async () => {
+  const id = drawerAccount.value?.id;
+  const port = relayLocalPort.value;
+  if (!id || !port || !savedRelayBinding.value || relayExporting.value) return;
+  relayExporting.value = true;
+  try {
+    const { data } = await exportRelayClientProfileApi(id, port, relayServerName.value);
+    if (!relayExportVisible.value || drawerAccount.value?.id !== id) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "bft-local.json";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    relayExportVisible.value = false;
+  } catch {
+    // The request handler displays the server error.
+  } finally {
+    relayExporting.value = false;
+  }
+};
 
 const creationBindings = reactive(new Map<string, string>());
 const creationBindingUsers = computed(() =>
@@ -759,6 +871,7 @@ const loadOutboundOptions = (): Promise<void> => {
     try {
       const { data } = await getAccountOutboundOptionsApi();
       state.outboundOptions = data.options;
+      unavailableOutboundOptions.value = data.unavailable;
       outboundExcludedCount.value = data.unavailable.length;
       outboundOptionsFailed.value = false;
     } catch {
@@ -820,14 +933,6 @@ const handleQuery = async () => {
   } finally {
     state.loading = false;
   }
-};
-
-/**
- * 重置
- */
-const resetQuery = () => {
-  queryFormRef.value.resetFields();
-  handleQuery();
 };
 
 /**
@@ -899,6 +1004,7 @@ const handleAdd = async () => {
   if (request !== accountEditorRequest) return;
   savedHomeProxyCredentialIncompatible.value = false;
   state.dataForm = newAccountForm(accountExpiryAfterMonths(1));
+  relayAccount.value = false;
   creationBindings.clear();
   quotaTmp.value = 0;
   unlimitedQuota.value = false;
@@ -917,6 +1023,9 @@ const handleUpdate = async (row: AccountVo) => {
   const [, { data }] = await Promise.all([loadOutboundOptions(), getAccountApi({ id: row.id })]);
   if (request !== accountEditorRequest) return;
   state.dataForm = editAccountForm(data);
+  relayAccount.value = [...state.outboundOptions, ...unavailableOutboundOptions.value].some(item =>
+    item.type === "udprelay" && item.name.toLowerCase() === data.outbound?.toLowerCase()
+  );
   savedHomeProxyCredentialIncompatible.value = data.homeProxyCredentialIncompatible === true;
   const input = quotaInput(data.quota);
   unlimitedQuota.value = input < 0;
@@ -931,9 +1040,14 @@ const handleUpdate = async (row: AccountVo) => {
  * 表单提交
  */
 const submitForm = async () => {
+  accountSaveError.value = "";
   const request = accountEditorRequest;
   const valid = await dataFormRef.value?.validate().catch(() => false);
   if (!valid || request !== accountEditorRequest || passwordGenerating.value || accountSaving.value || !creationBindingsComplete.value) return;
+  if (!relayBindingReady.value) {
+    ElMessage.error(t("account.relayBindingRequired"));
+    return;
+  }
   const quotaValue = unlimitedQuota.value ? -1 : quotaTmp.value;
   const unchangedQuota = state.dataForm.id && quotaValue === quotaInput(state.dataForm.quota);
   const quota = unchangedQuota ? undefined : quotaInputBytes(quotaValue);
@@ -963,9 +1077,11 @@ const submitForm = async () => {
     }
     closeDialog();
     await Promise.all([handleQuery(), loadRoutingStatus()]);
-  } catch {
-    // The API interceptor reports the error. Refresh accounts needing a binding
-    // while keeping the current form and choices available for retry.
+  } catch (error) {
+    if (dialog.value.visible) {
+      accountSaveError.value = error instanceof Error ? error.message :
+        (typeof error === "string" && error ? error : t("common.error"));
+    }
     await loadRoutingStatus().catch(() => {});
   } finally {
     accountSaving.value = false;
@@ -1076,7 +1192,9 @@ const closeDialog = () => {
 
 watch(() => dialog.value.visible, visible => {
   if (visible) return;
+  accountSaveError.value = "";
   accountEditorRequest++;
+  relayExportVisible.value = false;
   passwordRequest++;
   passwordGenerating.value = false;
   passwordRevealing.value = false;
@@ -1297,6 +1415,41 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 .outbound-name.unbound { color: var(--hui-muted); }
+.account-kind-options {
+  display: flex;
+  width: 100%;
+  align-items: center;
+}
+.account-kind-options .el-radio-group {
+  min-width: 0;
+  gap: 0 6px;
+}
+.account-kind-options .el-radio {
+  height: auto;
+  margin-inline-end: 10px;
+  padding-block: 5px;
+  white-space: normal;
+}
+.account-kind-options :deep(.el-radio__label) { line-height: 1.3; }
+.fingerprint-route-help {
+  flex: none;
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  margin-inline-start: 6px;
+  border: 0;
+  place-items: center;
+  color: var(--hui-muted);
+  background: transparent;
+  font-size: 16px;
+  cursor: help;
+}
+.fingerprint-route-help:focus-visible { outline: 2px solid var(--el-color-primary); }
+:global(.fingerprint-route-tooltip) {
+  max-width: min(400px, calc(100vw - 28px));
+  white-space: pre-line;
+  line-height: 1.5;
+}
 
 .time-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .qr-code-image { width: min(300px, 100%); height: auto; aspect-ratio: 1; }
@@ -1305,16 +1458,15 @@ onMounted(() => {
 .accounts-pagination { padding: 10px 14px; }
 .accounts-pagination :deep(.el-pagination) { flex-wrap: wrap; row-gap: 6px; }
 
-:global(.account-drawer .el-drawer__header) {
-  margin: 0;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--hui-border);
+.account-editor-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1rem;
 }
-:global(.account-drawer .el-drawer__title) { font-weight: 700; color: var(--hui-ink); }
-:global(.account-drawer .el-drawer__body) { padding: 18px 22px; }
-:global(.account-drawer .el-drawer__footer) {
-  padding: 13px 22px;
-  border-top: 1px solid var(--hui-border);
+.editor-wide { grid-column: 1 / -1; }
+.account-save-error { margin-top: 1rem; }
+@media (width < 38rem) {
+  .account-editor-form { grid-template-columns: minmax(0, 1fr); }
 }
 
 .account-usage { margin-bottom: 18px; }
@@ -1330,13 +1482,12 @@ onMounted(() => {
 }
 
 .drawer-section-title { margin-bottom: 10px; font-size: 13px; font-weight: 650; }
-.drawer-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.editor-footer { display: flex; justify-content: flex-end; gap: 8px; }
 
 @media (width <= 767px) {
   .account-filters { padding: 12px; }
   .account-filters :deep(.el-form-item) { max-width: none; }
   .account-avatar { width: 26px; height: 26px; }
   .routing-strip { padding: 9px 12px; }
-  :global(.account-drawer .el-drawer__body) { padding: 14px; }
 }
 </style>

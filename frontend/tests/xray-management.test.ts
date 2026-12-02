@@ -3,6 +3,18 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { validateOutboundEditor } from "../src/views/xray/outbound-form.ts";
 
+import { relayEndpoint } from "../src/views/xray/relay-endpoint.ts";
+
+test("relay IPv4 and port fields produce the existing endpoint format", () => {
+  assert.equal(relayEndpoint(" 192.0.2.10 ", 51820), "192.0.2.10:51820");
+  for (const address of ["", "192.0.2.256", "192.168.01.2", "0.0.0.0", "224.0.0.1", "example.net", "::1"]) {
+    assert.equal(relayEndpoint(address, 51820), undefined);
+  }
+  for (const port of [undefined, 0, -1, 1.2, 65536]) {
+    assert.equal(relayEndpoint("192.0.2.10", port), undefined);
+  }
+});
+
 const component = readFileSync(
   new URL("../src/views/xray/index.vue", import.meta.url),
   "utf8"
@@ -90,4 +102,25 @@ test("Xray install is a single action and node edits keep applying automatically
   const install = component.slice(component.indexOf("const install ="), component.indexOf("const runAction ="));
   assert.match(install, /await installXrayApi\(settings.version\)/);
   assert.doesNotMatch(install, /ElMessageBox|applyXrayApi/);
+});
+
+test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => {
+  const relay = readFileSync(new URL("../src/views/xray/fixed-udp-relays.vue", import.meta.url), "utf8");
+  const nodes = readFileSync(new URL("../src/views/xray/nodes.vue", import.meta.url), "utf8");
+  assert.match(nodes, /const activeLane = ref\("standard"\)/);
+  assert.match(nodes, /<el-tabs v-model="activeLane" class="route-tabs">/);
+  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.standardRoutes'\)" name="standard" lazy>\s*<StandardRoutes \/>/);
+  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays\s*\/>/);
+  assert.doesNotMatch(nodes, /el-collapse/);
+  assert.doesNotMatch(nodes, /getXrayStatusApi|installXrayApi|editor\.uuid/);
+  assert.doesNotMatch(relay, /legacyAdapterAccounts|legacyAdapterCheckFailed/);
+  assert.match(relay, /!inventory\?\.supported \|\| loading/);
+  assert.match(relay, /addFixedUDPRelayApi\(relay\)/);
+  assert.match(relay, /@click="openEditor\(row\)"/);
+  assert.match(relay, /updateFixedUDPRelayApi\(previousName.value, relay\)/);
+  assert.match(relay, /await ElMessageBox.confirm[\s\S]*?deleteFixedUDPRelayApi\(relay.name\)/);
+  assert.doesNotMatch(relay, /openAdvanced|HysteriaList/);
+  assert.match(relay, /await waitForHysteria2Job\(job, \(\) => pageClosed\)/);
+  assert.match(relay, /result\.state === "failed"[\s\S]*?saveError\.value = result\.error/);
+  assert.doesNotMatch(relay, /saveXrayDraftApi|applyXrayApi|getHysteria2ConfigApi/);
 });

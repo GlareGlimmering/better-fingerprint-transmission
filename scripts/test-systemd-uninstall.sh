@@ -12,9 +12,10 @@ xray="$state/xray"
 unit=/etc/systemd/system/h-ui.service
 xray_unit=/etc/systemd/system/h-ui-xray.service
 independent=/etc/systemd/system/better-hy2-independent-fixture.service
-link=/usr/local/bin/hui
+link=/usr/local/bin/bft
+legacy=/usr/local/bin/hui
 work=$(mktemp -d)
-for p in "$root" "$unit" "$xray_unit" "$independent" "$link" "$state" "$access"; do
+for p in "$root" "$unit" "$xray_unit" "$independent" "$link" "$legacy" "$state" "$access"; do
   [[ ! -e $p && ! -L $p ]]
 done
 ! getent passwd h-ui-xray
@@ -24,6 +25,7 @@ install -d "$root/bin" "$root/data" "$root/logs" "$root/export" "$root/my_acme_d
 install -m 0755 "$binary" "$root/h-ui"
 install -m 0644 h-ui.service "$unit"
 ln -s "$root/h-ui" "$link"
+ln -s "$root/h-ui" "$legacy"
 printf 'kernel fixture\n' > "$root/bin/hysteria-linux-amd64"
 printf 'HY2 configuration\n' > "$root/bin/hysteria2.yaml"
 printf 'certificate storage\n' > "$root/my_acme_dir/fixture"
@@ -84,7 +86,7 @@ grep -Fq 'BFT uninstall complete.' "$work/remove"
 for name in h-ui.service h-ui-xray.service; do
   [[ $(systemctl show -p LoadState --value "$name") == not-found ]]
 done
-for path in "$root" "$state" "$access" "$link" "$unit" "$xray_unit"; do
+for path in "$root" "$state" "$access" "$link" "$legacy" "$unit" "$xray_unit"; do
   [[ ! -e $path && ! -L $path ]]
 done
 ! getent passwd h-ui-xray
@@ -94,10 +96,10 @@ if command -v nft >/dev/null && nft list tables > "$work/nft-tables" 2>/dev/null
 fi
 systemctl is-active --quiet better-hy2-independent-fixture.service
 
-printf '%s\n' '#!/bin/sh' 'echo other-hui' > "$link"
+printf '%s\n' '#!/bin/sh' 'echo other-bft' > "$link"
 chmod 0755 "$link"
 "$binary" uninstall | grep -F 'No BFT uninstall items remain.'
-[[ $("$link") == other-hui ]]
+[[ $("$link") == other-bft ]]
 
 install -d "$xray"
 printf 'external Xray data\n' > "$xray/keep"
@@ -111,4 +113,4 @@ grep -Fq 'Preserve h-ui-xray.service' "$work/purge"
 test -s "$xray/keep"
 [[ ! -e $state/backups ]]
 systemctl is-active --quiet h-ui-xray.service
-[[ $("$link") == other-hui ]]
+[[ $("$link") == other-bft ]]

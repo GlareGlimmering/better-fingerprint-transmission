@@ -21,6 +21,38 @@ env:
   BINARY_NAME: h-ui-linux-amd64
 
 jobs:
+  core-tests:
+    name: BFT Core tests and source provenance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.0'
+          cache: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.10.12'
+      - name: Verify the two imported source snapshots
+        run: bash scripts/verify-imported-kernels.sh
+      - name: Set up kernel test fixtures
+        working-directory: kernel
+        env:
+          UV_COMPILE_BYTECODE: '1'
+        run: |
+          uv sync --locked
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Test the Core modules, race checks and vet
+        working-directory: kernel
+        run: |
+          go test -count=1 -timeout=5m ./app/... ./core/... ./extras/...
+          go vet ./app/... ./core/... ./extras/...
+          go test -race -count=1 -timeout=5m ./core/server ./core/internal/integration_tests ./extras/trafficlogger
+
   build:
     name: Test and build Linux AMD64
     runs-on: ubuntu-latest
@@ -68,6 +100,9 @@ jobs:
           go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
+
+      - name: Build and verify BFT Core from the pinned source
+        run: bash scripts/build-bft-core.sh build/bft-core-linux-amd64
 
       - name: Set up Node.js from frontend/package.json
         uses: actions/setup-node@v7
@@ -189,67 +224,23 @@ jobs:
           sha256sum "${BINARY_NAME}" install.sh > SHA256SUMS
           sha256sum --check SHA256SUMS
 
-      - name: Read the approved kernel pin
-        if: steps.release-tag.outputs.paired == 'true'
-        id: kernel-pin
-        run: |
-          jq -r '"commit=\(.commit)", "version=\(.version)", "sha256=\(.sha256)", "asset-release=\(.assetRelease // "")"' model/constant/hy2-pair.json >> "$GITHUB_OUTPUT"
-
-      - name: Check out the paired kernel
-        if: steps.release-tag.outputs.paired == 'true' && steps.kernel-pin.outputs.asset-release == ''
-        uses: actions/checkout@v7
-        with:
-          repository: GlareGlimmering/hysteria
-          ref: ${{ steps.kernel-pin.outputs.commit }}
-          path: kernel-source
-          persist-credentials: false
-
-      - name: Set up the kernel Go toolchain
-        if: steps.release-tag.outputs.paired == 'true' && steps.kernel-pin.outputs.asset-release == ''
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: kernel-source/app/go.mod
-          cache: false
-
-      - name: Verify and package the paired release assets
+      - name: Package the verified BFT Core pair
         if: steps.release-tag.outputs.paired == 'true'
         env:
-          CGO_ENABLED: '0'
-          GOOS: linux
-          GOARCH: amd64
-          KERNEL_VERSION: ${{ steps.kernel-pin.outputs.version }}
-          KERNEL_COMMIT: ${{ steps.kernel-pin.outputs.commit }}
-          KERNEL_ASSET_RELEASE: ${{ steps.kernel-pin.outputs.asset-release }}
-          KERNEL_SHA256: ${{ steps.kernel-pin.outputs.sha256 }}
           PANEL_VERSION: ${{ steps.release-tag.outputs.tag }}
-        shell: bash
         run: |
-          export PANEL_SHA=$(git rev-parse HEAD)
-          if [[ -n "$KERNEL_ASSET_RELEASE" ]]; then
-            [[ "$KERNEL_ASSET_RELEASE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
-            curl -fsSL --retry 3 -o build/hysteria-linux-amd64 \
-              "https://github.com/GlareGlimmering/better-hy2/releases/download/$KERNEL_ASSET_RELEASE/hysteria-linux-amd64"
-          else
-            test "$(git -C kernel-source rev-parse HEAD)" = "$KERNEL_COMMIT"
-            (
-              cd kernel-source
-              go build -buildvcs=false -trimpath -ldflags="-X github.com/apernet/hysteria/app/v2/cmd.appVersion=$KERNEL_VERSION -X github.com/apernet/hysteria/app/v2/cmd.appCommit=$KERNEL_COMMIT" -o ../build/hysteria-linux-amd64 ./app
-            )
-          fi
-          printf '%s  %s\n' "$KERNEL_SHA256" build/hysteria-linux-amd64 | sha256sum --check
-          chmod 0755 build/hysteria-linux-amd64
-          build/hysteria-linux-amd64 version --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["acmeDNSWorker"] == 1'
-          python3 scripts/write-pair-manifest.py build "$PANEL_VERSION" "$PANEL_SHA" "$KERNEL_VERSION" "$KERNEL_COMMIT"
+          panel_sha=$(git rev-parse HEAD)
+          python3 scripts/write-pair-manifest.py build "$PANEL_VERSION" "$panel_sha"
+          (
+            cd build
+            sha256sum h-ui-linux-amd64 bft-core-linux-amd64 HY2-PAIR.json install.sh > SHA256SUMS
+            sha256sum --check SHA256SUMS
+          )
           HUI_PAIR_TEST_PANEL="$PWD/build/h-ui-linux-amd64" \
-          HUI_PAIR_TEST_KERNEL="$PWD/build/hysteria-linux-amd64" \
+          HUI_PAIR_TEST_KERNEL="$PWD/build/bft-core-linux-amd64" \
+          HUI_PAIR_TEST_MANIFEST="$PWD/build/HY2-PAIR.json" \
           HUI_PAIR_TEST_PANEL_VERSION="$PANEL_VERSION" \
-          HUI_PAIR_TEST_PANEL_COMMIT="$PANEL_SHA" \
-          HUI_PAIR_TEST_KERNEL_COMMIT="$KERNEL_COMMIT" \
           go test ./upgrade -run '^TestPairPreflightCompiledArtifacts(UpgradesWithMatchingInstalledKernel)?$' -count=1 -v
-          cd build
-          files=(h-ui-linux-amd64 hysteria-linux-amd64 HY2-PAIR.json install.sh)
-          sha256sum "${files[@]}" > SHA256SUMS
-          sha256sum --check SHA256SUMS
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
@@ -259,7 +250,7 @@ jobs:
             build/h-ui-linux-amd64
             build/SHA256SUMS
             build/install.sh
-            build/hysteria-linux-amd64
+            build/bft-core-linux-amd64
             build/HY2-PAIR.json
           if-no-files-found: error
           retention-days: 14
@@ -274,9 +265,9 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [build, paired-recovery]
+    needs: [build, core-tests, paired-recovery]
     if: >-
-      always() && needs.build.result == 'success' &&
+      always() && needs.build.result == 'success' && needs.core-tests.result == 'success' &&
       needs.build.outputs.is-release-tag == 'true' &&
       (needs.build.outputs.is-paired-tag != 'true' || needs.paired-recovery.result == 'success')
     runs-on: ubuntu-latest
@@ -328,7 +319,7 @@ jobs:
             --title "${release_title}"
           )
           if [[ "${{ needs.build.outputs.is-paired-tag }}" == "true" ]]; then
-            release_args+=("release-assets/hysteria-linux-amd64" "release-assets/HY2-PAIR.json")
+            release_args+=("release-assets/bft-core-linux-amd64" "release-assets/HY2-PAIR.json")
           fi
           release_args+=("release-assets/install.sh")
           if [[ "${{ needs.build.outputs.is-prerelease-tag }}" == "true" ]]; then

@@ -55,7 +55,7 @@ func TestVerifiedCandidateMigratesRC23ToStable(t *testing.T) {
 	if err != nil || string(after) != before {
 		t.Fatalf("existing routing modified: %v", err)
 	}
-	if link, err := os.Readlink(filepath.Join(f.opts.InstallDir, "hui")); err != nil || link != filepath.Join(f.opts.InstallDir, "h-ui") {
+	if link, err := os.Readlink(filepath.Join(f.opts.InstallDir, "bft")); err != nil || link != filepath.Join(f.opts.InstallDir, "h-ui") {
 		t.Fatalf("CLI link: %s %v", link, err)
 	}
 }
@@ -96,9 +96,12 @@ func TestCLILinkDoesNotOverwriteOtherSoftware(t *testing.T) {
 	}
 }
 
-func TestMigrationRollbackKeepsHuiEntryPointOnRestoredBinary(t *testing.T) {
+func TestMigrationRollbackPreservesInstalledEntryPoint(t *testing.T) {
 	health := healthyPanel(t, func() int { return http.StatusOK })
 	f := newUpgradeFixture(t, health.URL)
+	if err := EnsureCLILink(filepath.Join(f.opts.InstallDir, "hui"), filepath.Join(f.opts.InstallDir, "h-ui")); err != nil {
+		t.Fatal(err)
+	}
 	original := f.deps.Command
 	failed := false
 	f.deps.Command = func(name string, args ...string) ([]byte, error) {
@@ -189,4 +192,32 @@ type rejectReleaseLookup struct{ t *testing.T }
 func (r rejectReleaseLookup) RoundTrip(req *http.Request) (*http.Response, error) {
 	r.t.Fatalf("downgrade attempted a network request to %s", req.URL)
 	return nil, errors.New("unexpected release lookup")
+}
+
+func TestInstallBFTCommandMigratesOnlyTheManagedLegacyLink(t *testing.T) {
+	dir := t.TempDir()
+	opts := Options{InstallDir: dir, CLILinkPath: filepath.Join(dir, "bft")}
+	legacy := filepath.Join(dir, "hui")
+	program := filepath.Join(dir, "h-ui")
+	if err := os.Symlink(program, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := installBFTCommand(opts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("managed legacy link remains: %v", err)
+	}
+	if !pointsToProgram(opts.CLILinkPath, program) {
+		t.Fatal("missing bft command")
+	}
+	if err := os.WriteFile(legacy, []byte("unrelated command"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := installBFTCommand(opts); err != nil {
+		t.Fatal(err)
+	}
+	if contents, err := os.ReadFile(legacy); err != nil || string(contents) != "unrelated command" {
+		t.Fatalf("unrelated command changed: %q, %v", contents, err)
+	}
 }

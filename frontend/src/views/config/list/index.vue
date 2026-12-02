@@ -60,8 +60,18 @@
     </el-card>
 
     <el-card shadow="never" class="hui-panel panel-config-card">
-      <template #header><h2 class="hui-section-title">{{ $t("config.serviceSettings") }}</h2></template>
+      <template #header>
+        <h2 class="hui-section-title">
+          <button type="button" class="service-settings-toggle" :aria-expanded="serviceSettingsOpen"
+            aria-controls="service-settings-form" @click="serviceSettingsOpen = !serviceSettingsOpen">
+            {{ $t("config.serviceSettings") }}
+            <i-ep-arrow-down aria-hidden="true" class="service-settings-arrow" />
+          </button>
+        </h2>
+      </template>
       <el-form
+        v-show="serviceSettingsOpen"
+        id="service-settings-form"
         ref="dataFormRef"
         :rules="dataFormRules"
         :model="dataForm"
@@ -231,6 +241,7 @@ const route = useRoute();
 const settingsStore = useSettingsStore();
 
 const themeColors = [
+  "#125E51",
   "#409EFF",
   "#304156",
   "#11a983",
@@ -243,6 +254,7 @@ const changeThemeColor = (color: string) => {
   settingsStore.changeSetting({ key: "themeColor", value: color });
 };
 
+const serviceSettingsOpen = ref(false);
 const dataFormRef = ref(ElForm);
 const huiHttpsRef = ref(ElSelect);
 
@@ -323,9 +335,11 @@ const { dataForm, huiHttps, fileList, crtFileList, keyFileList } =
 
 const submitForm = () => {
   dataFormRef.value.validate((valid: boolean) => {
+    if (!valid) serviceSettingsOpen.value = true;
     if (valid) {
       if (state.huiHttps) {
         if (!state.dataForm.huiCrtPath || !state.dataForm.huiKeyPath) {
+          serviceSettingsOpen.value = true;
           ElMessage.error("crt and key required");
           return;
         }
@@ -514,6 +528,22 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.service-settings-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.service-settings-toggle:focus-visible { outline: 2px solid var(--el-color-primary); }
+.service-settings-toggle[aria-expanded="true"] .service-settings-arrow { transform: rotate(180deg); }
+
 .appearance-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

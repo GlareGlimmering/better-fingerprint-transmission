@@ -270,14 +270,21 @@ panel_health_check() {
 }
 
 fresh_install() {
-  local version="$1" candidate="$2"
+  local version="$1" candidate="$2" kernel
+  local -a kernel_args=()
+  if grep -Eq '^[[:xdigit:]]{64}[[:space:]]+\*?bft-core-linux-amd64$' "$(dirname "$candidate")/$HUI_CHECKSUM_ASSET"; then
+    kernel="$(dirname "$candidate")/bft-core-linux-amd64"
+    curl -fL --retry 3 --output "$kernel" "https://github.com/${HUI_REPOSITORY}/releases/download/${version}/bft-core-linux-amd64" ||
+      fail "failed to download the pinned BFT Core asset"
+    kernel_args=("$kernel")
+  fi
   install -d -m 0755 "${HUI_INSTALL_DIR}" "${HUI_INSTALL_DIR}/bin" "${HUI_INSTALL_DIR}/data" "${HUI_INSTALL_DIR}/logs" "${HUI_INSTALL_DIR}/export"
   install -d -m 0750 "${HUI_STATE_DIR}" "${HUI_STATE_DIR}/backups" "${HUI_STATE_DIR}/xray" "${HUI_STATE_DIR}/xray/certs"
   install -d -m 0755 /var/lib/hui
 
   (
     cd "$HUI_INSTALL_DIR"
-    HUI_DATA="${HUI_INSTALL_DIR}/" "$candidate" install-hysteria2
+    HUI_DATA="${HUI_INSTALL_DIR}/" "$candidate" install-hysteria2 "${kernel_args[@]}"
   ) || fail "custom Hysteria2 installation failed; no official-kernel fallback was attempted"
 
   printf 'Creating the initial random administrator credentials (shown once):\n'
@@ -288,23 +295,28 @@ fresh_install() {
   mv -f "$staged" "${HUI_INSTALL_DIR}/h-ui"
   install_systemd_unit
   systemctl restart "$HUI_SERVICE" || fail "h-ui service failed to start"
-  systemctl is-active --quiet "$HUI_SERVICE" || fail "h-ui service is not active"
   panel_health_check || fail "h-ui started but the panel or its frontend entry asset failed the HTTP health check"
+  systemctl is-active --quiet "$HUI_SERVICE" || fail "h-ui service is not active after the panel health check"
 }
 
 validate_cli_link() {
-  local link="/usr/local/bin/hui" target="${HUI_INSTALL_DIR}/h-ui"
+  local link="/usr/local/bin/bft" target="${HUI_INSTALL_DIR}/h-ui"
   if [[ -e "$link" || -L "$link" ]]; then
-    [[ -L "$link" && "$(readlink "$link")" == "$target" ]] || fail "refusing to overwrite an unrelated hui command: $link"
+    [[ -L "$link" && "$(readlink "$link")" == "$target" ]] || fail "refusing to overwrite an unrelated bft command: $link"
   fi
 }
 
 install_cli_link() {
-  local link="/usr/local/bin/hui" target="${HUI_INSTALL_DIR}/h-ui"
+  local link="/usr/local/bin/bft" target="${HUI_INSTALL_DIR}/h-ui"
   validate_cli_link
-  if [[ -L "$link" ]]; then return; fi
-  install -d -m 0755 /usr/local/bin
-  ln -s "$target" "$link" || fail "could not create hui command"
+  if [[ ! -L "$link" ]]; then
+    install -d -m 0755 /usr/local/bin
+    ln -s "$target" "$link" || fail "could not create bft command"
+  fi
+  local legacy="/usr/local/bin/hui"
+  if [[ -L "$legacy" && "$(readlink "$legacy")" == "$target" ]]; then
+    rm -- "$legacy" || fail "could not remove the old BFT command"
+  fi
 }
 
 upgrade_existing() {
@@ -319,7 +331,11 @@ migrate_existing_v1() {
   assets="$(dirname "$candidate")"
   base="https://github.com/${HUI_REPOSITORY}/releases/download/${version}"
   curl -fL --retry 3 --output "$assets/HY2-PAIR.json" "$base/HY2-PAIR.json" || fail "failed to download HY2-PAIR.json"
-  curl -fL --retry 3 --output "$assets/hysteria-linux-amd64" "$base/hysteria-linux-amd64" || fail "failed to download paired HY2 kernel"
+  local kernel_asset=bft-core-linux-amd64
+  if ! grep -Eq '^[[:xdigit:]]{64}[[:space:]]+\*?bft-core-linux-amd64$' "$assets/$HUI_CHECKSUM_ASSET"; then
+    kernel_asset=hysteria-linux-amd64
+  fi
+  curl -fL --retry 3 --output "$assets/$kernel_asset" "$base/$kernel_asset" || fail "failed to download paired kernel"
   "$candidate" migrate-v1 "$version" "$assets"
 }
 
@@ -393,7 +409,7 @@ main() {
 
   local hui_version hy2_version service_state panel_summary
   hui_version="$("${HUI_INSTALL_DIR}/h-ui" version 2>/dev/null || true)"
-  hy2_version="$("${HUI_INSTALL_DIR}/bin/hysteria-linux-amd64" version 2>/dev/null | head -n 1 || true)"
+  hy2_version="$("${HUI_INSTALL_DIR}/bin/hysteria-linux-amd64" version 2>/dev/null | awk '/^Version:/ {print $2; exit}' || true)"
   service_state="$(systemctl is-active "$HUI_SERVICE" 2>/dev/null || true)"
   panel_summary="http://127.0.0.1:${panel_port}"
   cat <<EOF
@@ -406,7 +422,7 @@ HY2:     ${hy2_version:-unknown} (installed; activation follows the saved panel 
 Service: ${service_state:-unknown}
 
 Future upgrades:
-  sudo hui update
+  sudo bft update
   sudo /usr/local/h-ui/h-ui upgrade
 EOF
 }

@@ -4,6 +4,18 @@
 
 Better Fingerprint Transmission (BFT) is a Linux testbed for studying how observable network characteristics change as data traverses multiple servers. The panel manages transport settings, outbound routes, experiment accounts, and connection logs. Use it to reproduce a route, then compare captures from controlled observation points with a direct baseline. The testbed does not measure or guarantee fingerprint preservation on its own.
 
+## BFT Local, Relay, and Exit
+
+This repository is **BFT Relay**, the middle node in the three-part BFT system. The three components now have an initial stable release:
+
+| Component | Role |
+| --- | --- |
+| [BFT Local](https://github.com/GlareGlimmering/bft-local) | Runs on the ImmortalWrt router and assigns selected devices to experiment routes. |
+| **BFT Relay** | Runs on the intermediate Linux server. Its panel manages accounts, route bindings, transport settings, and logs. It forwards fixed UDP traffic to the configured BFT Exit endpoint. |
+| [BFT Exit](https://github.com/GlareGlimmering/bft-exit) | Runs on the destination Linux server and manages the receiving endpoint and final egress. |
+
+BFT Relay supports standard routes for existing clients and fixed UDP relays for WireGuard experiments. A fixed UDP relay is bound to its configured endpoint. If that endpoint is unavailable, its traffic stops without switching to a different route.
+
 ## Install the latest stable release
 
 Use a dedicated Linux AMD64 host with systemd. BFT starts a separate release line and reuses legacy service and data paths for compatibility. On a fresh host, download and run the installer from the latest stable release.
@@ -13,14 +25,25 @@ curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/re
 sudo bash bft-install.sh
 ```
 
-The panel listens on `http://127.0.0.1:8000`. Use an SSH local forward for initial access. See the [operations guide](docs/OPERATIONS.md) for commands, updates, and an experiment outline.
+Use `bft version` to verify the installed release. The panel listens on `http://127.0.0.1:8000`. Use an SSH local forward for initial access. See the [operations guide](docs/OPERATIONS.md) for commands, updates, and an experiment outline.
+
+## Upgrade from BFT Relay v1.0.3
+
+On a standard Linux AMD64 installation, upgrade to the fixed stable version and verify the result:
+
+```sh
+sudo bft update v2.0.0 &&
+bft version
+```
+
+BFT Relay v2.0.0 pairs with the same BFT Core v1.3.0 binary as v1.0.3. When the installed Core passes the digest check, the upgrade replaces the panel and restarts its service if it was running. Active sessions may reconnect. Keep the reported recovery snapshot.
 
 ## Release channels
 
 | Channel | Example | Intended use |
 | --- | --- | --- |
-| Stable | `v1.0.0` | Default updates and repeatable experiments |
-| RC | `v1.0.1-rc.1` | Panel acceptance testing |
-| TRC | `v1.0.1-trc.1` | Explicit installation of paired transport candidates |
+| Stable | `v2.0.0` | Default updates and repeatable experiments |
+| RC | `v1.0.4-rc.1` | Panel acceptance testing |
+| TRC | `v1.0.3-trc.1` | Explicit installation of paired transport candidates |
 
-The first stable release uses the panel snapshot and exact transport binary from the v2.4.2 baseline. Assets include the panel, transport runtime, installer, manifest, and SHA-256 checksums. See [source and license notices](THIRD_PARTY_NOTICES.md) for provenance.
+Each release includes the panel, its paired transport runtime, an installer, a manifest, and SHA-256 checksums. See [BFT Core](docs/bft-core.md) for in-tree builds and the first upgrade to the renamed runtime asset. See [third-party notices](THIRD_PARTY_NOTICES.md) for component attribution and licensing.

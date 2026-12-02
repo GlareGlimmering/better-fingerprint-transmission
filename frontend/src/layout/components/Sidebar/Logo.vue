@@ -5,9 +5,9 @@ defineProps<{ collapse: boolean }>();
 </script>
 
 <template>
-  <router-link class="sidebar-brand" :class="{ collapsed: collapse }" aria-label="Better Fingerprint Transmission" to="/">
-    <img :src="logo" alt="" width="32" height="32" />
-    <strong v-if="!collapse">BFT</strong>
+  <router-link class="sidebar-brand" :class="{ collapsed: collapse }" aria-label="BFT Relay" to="/">
+    <img :src="logo" alt="" width="40" height="40" />
+    <strong v-if="!collapse">BFT Relay</strong>
   </router-link>
 </template>
 
@@ -19,8 +19,9 @@ defineProps<{ collapse: boolean }>();
   gap: 10px;
   height: var(--hui-header-height);
   padding-inline: 16px;
-  border-bottom: 1px solid var(--hui-border);
-  color: var(--hui-ink);
+  border-bottom: 1px solid var(--hui-header-hover);
+  color: var(--hui-brand);
+  background: var(--hui-header);
   white-space: nowrap;
 }
 

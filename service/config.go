@@ -9,6 +9,7 @@ import (
 	"h-ui/model/bo"
 	"h-ui/model/constant"
 	"h-ui/model/entity"
+	"h-ui/util"
 	"strconv"
 	"strings"
 )
@@ -97,6 +98,9 @@ func prepareHysteria2ConfigYAML(hysteria2ServerConfig bo.Hysteria2ServerConfig) 
 	if err := EnsureHysteria2UserRoutingCompatible(hysteria2ServerConfig); err != nil {
 		return nil, err
 	}
+	if err := validateUDPRelayKernel(hysteria2ServerConfig, util.GetHysteria2BinPath()); err != nil {
+		return nil, err
+	}
 	secret, err := trafficStatsSecret()
 	if err != nil {
 		return nil, err
@@ -135,19 +139,6 @@ func trafficStatsSecret() (string, error) {
 
 func persistHysteria2ConfigYAML(yamlConfig []byte) error {
 	return dao.UpdateConfig([]string{constant.Hysteria2Config}, map[string]interface{}{"value": string(yamlConfig)})
-}
-
-func SetHysteria2Config(hysteria2ServerConfig bo.Hysteria2ServerConfig) error {
-	var err error
-	hysteria2ServerConfig, err = PrepareHysteria2OutboundConfig(hysteria2ServerConfig)
-	if err != nil {
-		return err
-	}
-	config, err := yaml.Marshal(&hysteria2ServerConfig)
-	if err != nil {
-		return err
-	}
-	return dao.UpdateConfig([]string{constant.Hysteria2Config}, map[string]interface{}{"value": string(config)})
 }
 
 func UpsertConfig(configs []entity.Config) error {

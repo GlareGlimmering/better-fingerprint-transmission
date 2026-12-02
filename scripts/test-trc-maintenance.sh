@@ -8,14 +8,31 @@ exercise_trc_maintenance() {
   cp "$unitfile" "$root/old-unit"
   fixture_account=$(trc_fixture_account)
 
+  local rollback_message="rollback successful: $old_version" health_message='target panel health:'
+  if cmp -s "$live/bin/hysteria-linux-amd64" "$candidate_kernel"; then
+    rollback_message="rollback successful; running previous version: $old_version"
+    health_message='failed to start or pass health checks:'
+  fi
+
+  local -a corrupt update=("$helper" "$artifacts")
+  local kernel_name=${candidate_kernel##*/}
+  if [[ -n ${HUI_TRC_UPGRADER_TEST:-} ]]; then
+    export HUI_TRC_ASSETS="$artifacts" HUI_TRC_BASELINE="$old_version"
+    update=("$HUI_TRC_UPGRADER_TEST" -test.run '^TestTRCPairUpgradeOnDisposableSystemd$' -test.v)
+  fi
   mkdir "$root/incorrect-assets"
-  cp "$artifacts"/{h-ui-linux-amd64,hysteria-linux-amd64,HY2-PAIR.json,SHA256SUMS} "$root/incorrect-assets/"
-  printf 'invalid' >>"$root/incorrect-assets/hysteria-linux-amd64"
-  if "$helper" "$root/incorrect-assets" >"$root/preflight.log" 2>&1; then
+  cp "$artifacts"/{h-ui-linux-amd64,HY2-PAIR.json,SHA256SUMS} "$candidate_kernel" "$root/incorrect-assets/"
+  printf 'invalid' >>"$root/incorrect-assets/$kernel_name"
+  if [[ -n ${HUI_TRC_UPGRADER_TEST:-} ]]; then
+    corrupt=(env HUI_TRC_CORRUPT_ASSETS="$root/incorrect-assets" "${update[@]}")
+  else
+    corrupt=("$helper" "$root/incorrect-assets")
+  fi
+  if "${corrupt[@]}" >"$root/preflight.log" 2>&1; then
     echo "expected changed kernel digest to be rejected" >&2
     return 1
   fi
-  grep -Fq 'verify pinned release asset: SHA256 mismatch for hysteria-linux-amd64' "$root/preflight.log"
+  grep -Fq "SHA256 mismatch for $kernel_name" "$root/preflight.log"
   [[ $(systemctl show -p MainPID --value "$unit") == "$baseline_pid" ]]
 
   # Put the candidate on the wrong HTTP port for one start. The real systemd
@@ -46,18 +63,13 @@ fi
 exec /usr/bin/systemctl "$@"
 SH
   chmod 0755 "$root/wrappers/systemctl"
-  local -a update=("$helper" "$artifacts")
-  if [[ -n ${HUI_TRC_UPGRADER_TEST:-} ]]; then
-    export HUI_TRC_ASSETS="$artifacts"
-    update=("$HUI_TRC_UPGRADER_TEST" -test.run '^TestTRCPairUpgradeOnDisposableSystemd$' -test.v)
-  fi
   touch "$root/fail-next-start"
   if HUI_TRC_FIXTURE="$root" PATH="$root/wrappers:$PATH" "${update[@]}" >"$root/failed-trc.log" 2>&1; then
     echo "expected failure and rollback from failed candidate health" >&2
     return 1
   fi
-  if [[ ! -f $root/injected ]] || ! grep -Fq 'target panel health:' "$root/failed-trc.log" ||
-      ! grep -Fq 'rollback successful: v2.3.1-trc.1' "$root/failed-trc.log"; then
+  if [[ ! -f $root/injected ]] || ! grep -Fq "$health_message" "$root/failed-trc.log" ||
+      ! grep -Fq "$rollback_message" "$root/failed-trc.log"; then
     tail -n 25 "$root/failed-trc.log"
     return 1
   fi
@@ -66,17 +78,34 @@ SH
   cmp "$unitfile" "$root/old-unit"
   [[ $(systemctl is-enabled "$unit") == "$boot_state" ]]
   [[ $(trc_fixture_account) == "$fixture_account" ]]
+  if [[ $old_version == v1.0.3 ]]; then
+    [[ $(bft version) == "BFT version $old_version" ]]
+    [[ ! -e /usr/local/bin/hui && ! -L /usr/local/bin/hui ]]
+  elif [[ $old_product == BFT ]]; then
+    [[ -L /usr/local/bin/hui && ! -e /usr/local/bin/bft && ! -L /usr/local/bin/bft ]]
+  fi
   check_panel
   check_proxy "$artifacts/old-kernel"
 
+  local kernel_inode=""
+  if cmp -s "$live/bin/hysteria-linux-amd64" "$candidate_kernel"; then
+    kernel_inode=$(stat -c '%d:%i' "$live/bin/hysteria-linux-amd64")
+  fi
   "${update[@]}"
+  if [[ $old_product == BFT ]]; then
+    [[ $(bft version) == "$("$artifacts/h-ui-linux-amd64" version)" ]]
+    [[ ! -e /usr/local/bin/hui && ! -L /usr/local/bin/hui ]]
+  fi
   cmp "$live/h-ui" "$artifacts/h-ui-linux-amd64"
-  cmp "$live/bin/hysteria-linux-amd64" "$artifacts/hysteria-linux-amd64"
+  cmp "$live/bin/hysteria-linux-amd64" "$candidate_kernel"
+  if [[ -n $kernel_inode ]]; then
+    [[ $(stat -c '%d:%i' "$live/bin/hysteria-linux-amd64") == "$kernel_inode" ]]
+  fi
   cmp "$unitfile" "$root/old-unit"
   [[ $(systemctl is-enabled "$unit") == "$boot_state" ]]
   [[ $(trc_fixture_account) == "$fixture_account" ]]
   check_panel
-  check_proxy "$artifacts/hysteria-linux-amd64"
+  check_proxy "$candidate_kernel"
   echo "Verified pinned-asset rejection before stop, real health failure and rollback, and paired activation with authenticated HY2 traffic."
 }
 

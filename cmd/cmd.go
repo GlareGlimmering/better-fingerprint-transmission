@@ -10,9 +10,9 @@ import (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "hui",
+	Use:   "bft",
 	Short: "BFT — a control panel for Linux multi-hop network experiments",
-	Long:  "BFT — a control panel for Linux multi-hop network experiments. The legacy h-ui command remains supported.",
+	Long:  "BFT — a control panel for Linux multi-hop network experiments.",
 	Run:   run,
 }
 

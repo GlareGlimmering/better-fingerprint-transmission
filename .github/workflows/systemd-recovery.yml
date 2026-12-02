@@ -6,16 +6,6 @@ on:
       artifact:
         required: true
         type: string
-  push:
-    branches:
-      - feat/account-bandwidth-controls
-    paths:
-      - '.github/workflows/systemd-recovery.yml'
-      - 'scripts/test-systemd-recovery.sh'
-      - 'scripts/test-cross-generation-migration.sh'
-      - 'scripts/write-pair-manifest.py'
-      - 'scripts/test-panel-admin-migration.py'
-      - 'scripts/test-auth-isolation.py'
 
 permissions:
   contents: read
@@ -23,15 +13,17 @@ permissions:
 jobs:
   recovery:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { state: active, baseline: v2.4.2 }
-          - { state: stopped, baseline: v2.4.2 }
-    env:
-      PANEL_TEST_VERSION: v2.0.2-rc.1
+          - { state: active, baseline: bft-stable }
+          - { state: stopped, baseline: bft-stable }
+          - { state: trc, baseline: bft-trc }
+          - { state: trc, baseline: bft-stable }
+          - { state: trc, baseline: bft-v1.0.3 }
+          - { state: fresh, baseline: bft-core }
     steps:
       - name: Require a real systemd VM
         run: |
@@ -41,88 +33,68 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Read the approved kernel pin
-        if: inputs.artifact == ''
-        id: kernel-pin
-        run: |
-          jq -r '"commit=\(.commit)", "version=\(.version)", "sha256=\(.sha256)"' model/constant/hy2-pair.json >> "$GITHUB_OUTPUT"
-
-      - if: inputs.artifact == ''
-        uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        if: matrix.state == 'trc'
         with:
-          repository: GlareGlimmering/hysteria
-          ref: ${{ steps.kernel-pin.outputs.commit }}
-          path: kernel-source
-          persist-credentials: false
-      - if: inputs.artifact == ''
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: kernel-source/app/go.mod
-          cache: false
-      - if: inputs.artifact == ''
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: frontend/package.json
-          package-manager-cache: false
-      - if: inputs.artifact == ''
-        uses: pnpm/action-setup@v6.1.0
-        with:
-          package_json_file: frontend/package.json
-          run_install: false
-
-      - name: Build the candidate pair
-        if: inputs.artifact == ''
-        env:
-          KERNEL_SHA: ${{ steps.kernel-pin.outputs.commit }}
-          KERNEL_VERSION: ${{ steps.kernel-pin.outputs.version }}
-          CGO_ENABLED: '0'
-          GOOS: linux
-          GOARCH: amd64
-        run: |
-          pnpm --dir frontend install --frozen-lockfile
-          pnpm --dir frontend run build:prod
-          git restore -- frontend/src/types/auto-imports.d.ts frontend/src/types/components.d.ts
-          artifacts="$RUNNER_TEMP/hui-recovery-artifacts"
-          mkdir "$artifacts"
-          mv kernel-source "$RUNNER_TEMP/kernel-source"
-          go build -trimpath -ldflags="-X h-ui/model/constant.Version=$PANEL_TEST_VERSION" -o "$artifacts/h-ui-linux-amd64" .
-          (
-            cd "$RUNNER_TEMP/kernel-source"
-            test "$(git rev-parse HEAD)" = "$KERNEL_SHA"
-            go build -buildvcs=false -trimpath -ldflags="-X github.com/apernet/hysteria/app/v2/cmd.appVersion=$KERNEL_VERSION -X github.com/apernet/hysteria/app/v2/cmd.appCommit=$KERNEL_SHA" -o "$artifacts/hysteria-linux-amd64" ./app
-          )
-          python3 scripts/write-pair-manifest.py "$artifacts" "$PANEL_TEST_VERSION" "$GITHUB_SHA" "$KERNEL_VERSION" "$KERNEL_SHA"
-          (cd "$artifacts" && sha256sum h-ui-linux-amd64 hysteria-linux-amd64 HY2-PAIR.json > SHA256SUMS)
-          HUI_PAIR_TEST_PANEL="$artifacts/h-ui-linux-amd64" \
-          HUI_PAIR_TEST_KERNEL="$artifacts/hysteria-linux-amd64" \
-          HUI_PAIR_TEST_PANEL_VERSION="$PANEL_TEST_VERSION" \
-          HUI_PAIR_TEST_PANEL_COMMIT="$GITHUB_SHA" \
-          HUI_PAIR_TEST_KERNEL_COMMIT="$KERNEL_SHA" \
-          go test ./upgrade -run '^TestPairPreflightCompiledArtifacts$' -count=1 -v
+          go-version-file: go.mod
 
       - name: Download the exact release candidates
-        if: inputs.artifact != ''
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.artifact }}
           path: ${{ runner.temp }}/hui-recovery-artifacts
 
-      - name: Fetch and verify the rollback fixtures
+      - name: Verify release checksums
         working-directory: ${{ runner.temp }}/hui-recovery-artifacts
-        run: |
-          base=https://github.com/GlareGlimmering/better-hy2/releases/download/v2.4.2
-          curl -fsSL --retry 3 -o old-panel "$base/h-ui-linux-amd64"
-          curl -fsSL --retry 3 -o old-kernel "$base/hysteria-linux-amd64"
-          panel_hash=9192a2adb550d416e4edf00c0e70f54c4ee55ebcd9175701a914320903d7df1c
-          kernel_hash=35eb09003de3026294f5f963474163d78600a3f12c546cbeab81dafe16f4baa9
-          if [[ -f SHA256SUMS ]]; then
-            sha256sum --check SHA256SUMS
-          else
-            sha256sum h-ui-linux-amd64 hysteria-linux-amd64 > SHA256SUMS
-          fi
-          printf '%s  %s\n' "$panel_hash" old-panel "$kernel_hash" old-kernel >> SHA256SUMS
-          sha256sum -c SHA256SUMS
-          chmod 0755 old-panel old-kernel h-ui-linux-amd64 hysteria-linux-amd64
+        run: sha256sum --check SHA256SUMS
 
-      - name: Exercise offline recovery
-        run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true bash scripts/test-systemd-recovery.sh "$RUNNER_TEMP/hui-recovery-artifacts" "${{ matrix.state }}" "${{ matrix.baseline }}"
+      - name: Fetch and verify the BFT-only rollback fixtures
+        if: matrix.state != 'fresh'
+        working-directory: ${{ runner.temp }}/hui-recovery-artifacts
+        env:
+          STATE: ${{ matrix.state }}
+          BASELINE: ${{ matrix.baseline }}
+        run: |
+          if [[ "$BASELINE" == bft-v1.0.3 ]]; then
+            tag=v1.0.3
+            kernel_asset=bft-core-linux-amd64
+            panel_hash=eb43bf3206e6b746f9df6306775e285a92b44f7ebfe42797369440d79882936a
+            kernel_hash=7dfe27c9ed9a5524d1f869d4058dcf2e9b43f8db3466fc9d3ef82d233ae0925d
+          elif [[ "$BASELINE" == bft-trc ]]; then
+            tag=v1.0.1-trc.3
+            kernel_asset=bft-core-linux-amd64
+            panel_hash=31f2645296f2cfec707090e481eb2ee916638dff464fd227115cab769145dcff
+            kernel_hash=d2f2c1e33da6722fdd26a354205ae0f7e6076a0101667842c09c6b03fe0e6f6c
+          else
+            kernel_asset=hysteria-linux-amd64
+            tag=v1.0.0
+            panel_hash=f4518ec0297b496fd81c5dc1b3e829de95b93d801a5e8a7eef00490ee07b63bc
+            kernel_hash=35eb09003de3026294f5f963474163d78600a3f12c546cbeab81dafe16f4baa9
+          fi
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          curl -fsSL --retry 3 -o old-panel "$base/h-ui-linux-amd64"
+          curl -fsSL --retry 3 -o old-kernel "$base/$kernel_asset"
+          printf '%s  %s\n' "$panel_hash" old-panel "$kernel_hash" old-kernel | sha256sum --check
+          chmod 0755 old-panel old-kernel
+          if [[ "$STATE" == trc ]]; then
+            source="$RUNNER_TEMP/$tag"
+            mkdir "$source"
+            for asset in HY2-PAIR.json SHA256SUMS; do
+              curl -fsSL --retry 3 -o "$source/$asset" "$base/$asset"
+            done
+          fi
+
+      - name: Exercise real paired upgrade and automatic recovery
+        if: matrix.state == 'trc'
+        run: |
+          go test -c -o "$RUNNER_TEMP/test-paired-upgrade" ./upgrade
+          sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true HUI_TRC_UPGRADER_TEST="$RUNNER_TEMP/test-paired-upgrade" \
+            bash scripts/test-systemd-recovery.sh "$RUNNER_TEMP/hui-recovery-artifacts" trc "${{ matrix.baseline }}"
+
+      - name: Exercise active and stopped offline recovery
+        if: matrix.state == 'active' || matrix.state == 'stopped'
+        run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true bash scripts/test-systemd-recovery.sh "$RUNNER_TEMP/hui-recovery-artifacts" "${{ matrix.state }}" bft-stable
+
+      - name: Exercise fresh installation
+        if: matrix.state == 'fresh'
+        run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" bash scripts/test-bft-fresh-install.sh "$RUNNER_TEMP/hui-recovery-artifacts"

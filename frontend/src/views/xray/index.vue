@@ -1,7 +1,10 @@
 <template>
   <div class="hui-page hui-workspace xray-page">
     <header class="hui-page-heading">
-      <h1>{{ $t("route.xrayOutbound") }}</h1>
+      <div>
+        <h2 class="hui-section-title">{{ $t("xray.outboundList") }}</h2>
+        <p class="hui-section-description">{{ $t("xray.outboundListHelp") }}</p>
+      </div>
       <el-button type="primary" @click="openCreate">+ {{ $t("xray.addOutbound") }}</el-button>
     </header>
     <el-card shadow="never" class="hui-panel section-card">
@@ -43,16 +46,8 @@
     </div>
 
     <el-card shadow="never" class="hui-panel section-card">
-      <template #header>
-        <div class="section-header">
-          <div>
-            <h2 class="hui-section-title">{{ $t("xray.outboundList") }}</h2>
-            <p class="hui-section-description">{{ $t("xray.outboundListHelp") }}</p>
-          </div>
-        </div>
-      </template>
       <el-table v-loading="loading" :data="settings.outbounds" class="outbound-table hui-table">
-        <el-table-column :label="$t('xray.name')" min-width="150"><template #default="scope"><el-tooltip :content="scope.row.name" placement="top"><span class="truncate-cell">{{ scope.row.name }}</span></el-tooltip></template></el-table-column>
+        <el-table-column :label="$t('xray.name')" min-width="150"><template #default="scope"><el-tooltip :content="scope.row.name" placement="top"><span class="truncate-cell"><RouteIcon kind="standard" />{{ scope.row.name }}</span></el-tooltip></template></el-table-column>
         <el-table-column :label="$t('xray.protocol')" width="109"><template #default="scope">{{ protocolLabel(scope.row.protocol) }}</template></el-table-column>
         <el-table-column :label="$t('xray.remoteAddress')" min-width="175"><template #default="scope"><el-tooltip :content="`${scope.row.address}:${scope.row.port}`" placement="top"><span class="truncate-cell">{{ scope.row.address }}:{{ scope.row.port }}</span></el-tooltip></template></el-table-column>
         <el-table-column :label="$t('xray.localSocks')" min-width="129"><template #default="scope">{{ scope.row.protocol === 'socks5' ? $t('xray.nativeHy2') : `${scope.row.socksListen}:${scope.row.socksPort}` }}</template></el-table-column>
@@ -93,12 +88,14 @@
       </el-form>
     </el-card>
 
-    <el-drawer v-model="editorVisible" :title="editingId ? $t('xray.editOutbound') : $t('xray.addOutbound')" :size="compactTable ? '100%' : '560px'" class="hui-editor-drawer" append-to-body destroy-on-close :close-on-click-modal="false">
+    <el-dialog v-model="editorVisible" :title="editingId ? $t('xray.editOutbound') : $t('xray.addOutbound')"
+      width="min(42rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body destroy-on-close
+      :close-on-click-modal="!loading" :close-on-press-escape="!loading" :show-close="!loading">
       <el-form ref="editorRef" :model="editor" :rules="rules" label-position="top">
         <div class="form-section-title">{{ $t("xray.basicFields") }}</div>
         <el-form-item :label="$t('xray.protocol')" prop="protocol"><el-select v-model="editor.protocol" :disabled="!!editingId" class="full-width"><el-option label="VLESS" value="vless" /><el-option label="HTTP Proxy" value="http" /><el-option label="SOCKS5 Proxy" value="socks5" /></el-select><div class="field-help">{{ $t(`xray.protocolHelp.${editor.protocol}`) }}</div></el-form-item>
         <el-form-item :label="$t('xray.name')" prop="name"><el-input v-model="editor.name" maxlength="64" show-word-limit /><div class="field-help">{{ $t("xray.nameHelp") }}</div></el-form-item>
-        <el-row :gutter="12"><el-col :xs="24" :sm="16"><el-form-item :label="$t('xray.address')" prop="address"><el-input v-model="editor.address" /></el-form-item></el-col><el-col :xs="24" :sm="8"><el-form-item :label="$t('xray.port')" prop="port"><el-input-number v-model="editor.port" :min="1" :max="65535" class="full-width" /></el-form-item></el-col></el-row>
+        <el-row :gutter="12"><el-col :xs="24" :sm="16"><el-form-item :label="$t('xray.address')" prop="address"><el-input v-model="editor.address" /></el-form-item></el-col><el-col :xs="24" :sm="8"><el-form-item :label="$t('xray.port')" prop="port"><el-input-number v-model="editor.port" :controls="false" :min="1" :max="65535" class="full-width" /></el-form-item></el-col></el-row>
         <div class="form-section-title">{{ $t("xray.authenticationFields") }}</div>
         <template v-if="editor.protocol === 'vless'">
           <el-form-item :label="$t('xray.uuid')" prop="uuid"><el-input v-model="editor.uuid" type="password" show-password :placeholder="editor.uuidSet ? $t('xray.uuidUnchanged') : $t('xray.uuidRequired')" autocomplete="new-password" /></el-form-item>
@@ -110,12 +107,12 @@
           <el-form-item :label="$t('xray.password')"><el-input v-model="editor.password" type="password" show-password :placeholder="editor.passwordSet ? $t('xray.passwordUnchanged') : ''" autocomplete="new-password" /></el-form-item>
         </template>
         <div class="form-section-title">{{ $t("xray.routingFields") }}</div>
-        <el-form-item v-if="editor.protocol !== 'socks5'" :label="$t('xray.localSocksPort')" prop="socksPort"><el-input-number v-model="editor.socksPort" :min="1024" :max="65535" class="full-width" /><div class="field-help">{{ $t("xray.socksHelp") }}</div></el-form-item>
+        <el-form-item v-if="editor.protocol !== 'socks5'" :label="$t('xray.localSocksPort')" prop="socksPort"><el-input-number v-model="editor.socksPort" :controls="false" :min="1024" :max="65535" class="full-width" /><div class="field-help">{{ $t("xray.socksHelp") }}</div></el-form-item>
         <el-alert v-else :title="$t('xray.nativeSocksHelp')" type="info" :closable="false" show-icon />
         <el-form-item :label="$t('xray.enabled')"><el-switch v-model="editor.enabled" /></el-form-item>
       </el-form>
       <template #footer><el-button :disabled="loading" @click="editorVisible = false">{{ $t("common.cancel") }}</el-button><el-button type="primary" :loading="loading" :disabled="loading" @click="saveEditor">{{ $t("common.save") }}</el-button></template>
-    </el-drawer>
+    </el-dialog>
 
   </div>
 </template>
@@ -126,6 +123,7 @@ import { ElMessage, ElMessageBox, FormInstance, FormRules, UploadFile } from "el
 import { useI18n } from "vue-i18n";
 import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, installXrayApi, restartXrayApi, saveXrayDraftApi, startXrayApi, stopXrayApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
 import type { XrayOutbound, XraySettings, XrayStatus, XrayTestResult } from "@/api/xray/types";
+import RouteIcon from "@/components/RouteIcon.vue";
 import { validateOutboundEditor } from "./outbound-form";
 import { failedTestResult, relativeTestTime, visibleExitIp } from "./test-result";
 

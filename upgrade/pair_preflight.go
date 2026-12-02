@@ -17,7 +17,8 @@ import (
 
 const (
 	pairManifestAsset = "HY2-PAIR.json"
-	pairKernelAsset   = "hysteria-linux-amd64"
+	pairKernelAsset   = "hysteria-linux-amd64" // historical release asset name
+	bftCoreAsset      = "bft-core-linux-amd64"
 )
 
 // Major version 2 uses the account consistency and bandwidth kernel pair.
@@ -29,6 +30,7 @@ var (
 	standardRCTag     = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$`)
 	pairCommit        = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	pairChecksum      = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	bftCoreVersion    = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|trc)\.[0-9]+)?$`)
 	pairKernelVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-hui\.[0-9]+([.-][a-z0-9]+)*$`)
 )
 
@@ -45,10 +47,28 @@ type releasePair struct {
 	Arch               string       `json:"arch"`
 	AccountConsistency int          `json:"accountConsistency"`
 	AccountBandwidth   int          `json:"accountBandwidth"`
+	KernelAsset        string       `json:"kernelAsset,omitempty"`
+	UpstreamTag        string       `json:"upstreamTag,omitempty"`
+	UpstreamCommit     string       `json:"upstreamCommit,omitempty"`
+	ACMEDNSWorker      int          `json:"acmeDNSWorker,omitempty"`
+	UDPRelay           int          `json:"udpRelay,omitempty"`
+}
+
+func (p releasePair) kernelAssetName() string {
+	if p.KernelAsset == "" {
+		return pairKernelAsset
+	}
+	return p.KernelAsset
 }
 
 func (p releasePair) validate(tag string) error {
-	if p.Panel.Version != tag || !pairKernelVersion.MatchString(p.Kernel.Version) ||
+	compatible := p.KernelAsset == "" && pairKernelVersion.MatchString(p.Kernel.Version) &&
+		p.UpstreamTag == "" && p.UpstreamCommit == "" && p.ACMEDNSWorker == 0 && p.UDPRelay == 0
+	if p.KernelAsset == bftCoreAsset {
+		compatible = bftCoreVersion.MatchString(p.Kernel.Version) && bftCoreVersion.MatchString(p.UpstreamTag) &&
+			pairCommit.MatchString(p.UpstreamCommit) && p.ACMEDNSWorker == 1 && (p.UDPRelay == 0 || p.UDPRelay == 1)
+	}
+	if !compatible || p.Panel.Version != tag ||
 		!pairCommit.MatchString(p.Panel.Commit) || !pairCommit.MatchString(p.Kernel.Commit) ||
 		!pairChecksum.MatchString(p.Panel.SHA256) || !pairChecksum.MatchString(p.Kernel.SHA256) ||
 		p.OS != "linux" || p.Arch != "amd64" || p.AccountConsistency != 2 || p.AccountBandwidth != 1 {
@@ -60,7 +80,7 @@ func (p releasePair) validate(tag string) error {
 func preflightReleasePair(ctx context.Context, release releaseInfo, panel, sums, dir string, deps Dependencies) (string, error) {
 	assets := map[string]string{}
 	for _, asset := range release.Assets {
-		if asset.Name != pairManifestAsset && asset.Name != pairKernelAsset {
+		if asset.Name != pairManifestAsset && asset.Name != pairKernelAsset && asset.Name != bftCoreAsset {
 			continue
 		}
 		if assets[asset.Name] != "" {
@@ -68,15 +88,23 @@ func preflightReleasePair(ctx context.Context, release releaseInfo, panel, sums,
 		}
 		assets[asset.Name] = asset.URL
 	}
-	if assets[pairManifestAsset] == "" || assets[pairKernelAsset] == "" {
+	if assets[pairManifestAsset] == "" {
 		return "", errors.New("release lacks verified paired kernel assets")
 	}
 	manifest := filepath.Join(dir, pairManifestAsset)
 	if err := downloadFile(ctx, assets[pairManifestAsset], manifest, deps); err != nil {
 		return "", fmt.Errorf("download paired release manifest: %w", err)
 	}
-	kernel := filepath.Join(dir, pairKernelAsset)
-	if err := downloadFile(ctx, assets[pairKernelAsset], kernel, deps); err != nil {
+	pair, err := readReleasePair(release.TagName, sums, manifest)
+	if err != nil {
+		return "", err
+	}
+	name := pair.kernelAssetName()
+	if assets[name] == "" {
+		return "", errors.New("release lacks the kernel named in its manifest")
+	}
+	kernel := filepath.Join(dir, name)
+	if err := downloadFile(ctx, assets[name], kernel, deps); err != nil {
 		return "", fmt.Errorf("download paired kernel: %w", err)
 	}
 	return verifyReleasePairFiles(release.TagName, panel, sums, manifest, kernel, deps)
@@ -93,7 +121,10 @@ func verifyReleasePairFiles(tag, panel, sums, manifest, kernel string, deps Depe
 	if err := verifyPanelBuildCommit(panel, pair.Panel.Commit); err != nil {
 		return "", err
 	}
-	if err := verifyPairChecksum(kernel, sums); err != nil {
+	if filepath.Base(kernel) != pair.kernelAssetName() {
+		return "", errors.New("kernel asset name does not match release manifest")
+	}
+	if err := verifyFileDigest(kernel, pair.Kernel.SHA256); err != nil {
 		return "", err
 	}
 	if err := verifyPairExecutable(kernel); err != nil {
@@ -113,11 +144,20 @@ func verifyReleasePairFiles(tag, panel, sums, manifest, kernel string, deps Depe
 		Arch               string `json:"arch"`
 		AccountConsistency int    `json:"accountConsistency"`
 		AccountBandwidth   int    `json:"accountBandwidth"`
+		Product            string `json:"product"`
+		UpstreamTag        string `json:"upstreamTag"`
+		UpstreamCommit     string `json:"upstreamCommit"`
+		ACMEDNSWorker      int    `json:"acmeDNSWorker"`
+		UDPRelay           int    `json:"udpRelay"`
 	}
 	if json.Unmarshal(output, &info) != nil || info.Version != pair.Kernel.Version || info.Commit != pair.Kernel.Commit ||
 		info.OS != pair.OS || info.Arch != pair.Arch || info.AccountConsistency != pair.AccountConsistency ||
 		info.AccountBandwidth != pair.AccountBandwidth {
 		return "", errors.New("kernel build or capabilities do not match release manifest")
+	}
+	if pair.KernelAsset == bftCoreAsset && (info.Product != "BFT Core" || info.UpstreamTag != pair.UpstreamTag ||
+		info.UpstreamCommit != pair.UpstreamCommit || info.ACMEDNSWorker != pair.ACMEDNSWorker || info.UDPRelay != pair.UDPRelay) {
+		return "", errors.New("BFT Core provenance or capabilities do not match release manifest")
 	}
 	return pair.Kernel.SHA256, nil
 }
@@ -147,7 +187,7 @@ func readReleasePair(tag, sums, manifest string) (releasePair, error) {
 	if err := pair.validate(tag); err != nil {
 		return releasePair{}, err
 	}
-	for name, digest := range map[string]string{BinaryAsset: pair.Panel.SHA256, pairKernelAsset: pair.Kernel.SHA256} {
+	for name, digest := range map[string]string{BinaryAsset: pair.Panel.SHA256, pair.kernelAssetName(): pair.Kernel.SHA256} {
 		expected, err := expectedChecksum(sums, name)
 		if err != nil || expected != digest {
 			return releasePair{}, fmt.Errorf("manifest and SHA256SUMS disagree for %s", name)

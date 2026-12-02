@@ -14,8 +14,10 @@ case ${3:-stable} in
   rc.4) old_version=v1.1.0-rc.4 ;;
   rc.7) old_version=v1.1.0-rc.7 ;;
   v2-stable) old_version=v2.0.1 ;;
-  v2.4.2) old_version=v2.4.2 ;;
+  bft-stable) old_version=v1.0.0 ;;
+  bft-v1.0.3) old_version=v1.0.3 ;;
   trc.1) old_version=v2.3.1-trc.1 ;;
+  bft-trc) old_version=v1.0.1-trc.3 ;;
   *) echo "Unsupported recovery baseline: $3" >&2; exit 1 ;;
 esac
 artifacts=$(realpath "$1")
@@ -26,16 +28,23 @@ unit=better-hy2-recovery-test.service
 unitfile=/etc/systemd/system/$unit
 if [[ $2 == migration || $2 == trc ]]; then
   [[ ${GITHUB_ACTIONS:-} == true ]]
-  [[ ( $2 == migration && $old_version == v1.0.0 ) || ( $2 == trc && $old_version == v2.3.1-trc.1 ) ]]
+  [[ ( $2 == migration && $old_version == v1.0.0 ) || ( $2 == trc && ( $old_version == v2.3.1-trc.1 || $old_version == v1.0.1-trc.3 || ${3:-} == bft-stable || ${3:-} == bft-v1.0.3 ) ) ]]
   live=/usr/local/h-ui
   unit=h-ui.service
   unitfile=/etc/systemd/system/$unit
-  [[ ! -e $live && ! -e /var/lib/h-ui && ! -e /usr/local/bin/hui ]]
+  [[ ! -e $live && ! -e /var/lib/h-ui && ! -e /usr/local/bin/hui && ! -L /usr/local/bin/hui && ! -e /usr/local/bin/bft && ! -L /usr/local/bin/bft ]]
 fi
 if [[ -e $unitfile ]] || systemctl cat "$unit" >/dev/null 2>&1; then
   rmdir "$root"
   exit 1
 fi
+old_product='Better HY2'
+if [[ ${3:-} == bft-* ]]; then old_product=BFT; fi
+candidate_kernel="$artifacts/hysteria-linux-amd64"
+if [[ -f $artifacts/bft-core-linux-amd64 ]]; then
+  candidate_kernel="$artifacts/bft-core-linux-amd64"
+fi
+chmod 0755 "$candidate_kernel" "$artifacts/h-ui-linux-amd64"
 client=
 echo_server=
 panel_origin=http://127.0.0.1:8000
@@ -156,7 +165,7 @@ EOF
 fi
 systemctl daemon-reload
 install_pair "$artifacts/old-panel" "$artifacts/old-kernel"
-[[ $("$live/h-ui" version) == "Better HY2 version $old_version" ]]
+[[ $("$live/h-ui" version) == "$old_product version $old_version" ]]
 (cd "$live" && HUI_DATA="$live/" ./h-ui reset >"$root/reset.log")
 python3 - "$live/data/h_ui.db" "$root" "$panel_path" <<'PY'
 import sqlite3
@@ -189,8 +198,17 @@ systemctl start "$unit"
 check_panel
 check_proxy "$artifacts/old-kernel"
 if [[ $2 == trc ]]; then
+  if [[ ${3:-} == bft-v1.0.3 ]]; then
+    ln -s "$live/h-ui" /usr/local/bin/bft
+  elif [[ ${3:-} == bft-* ]]; then
+    ln -s "$live/h-ui" /usr/local/bin/hui
+  fi
   source "$(dirname "$0")/test-trc-maintenance.sh"
   exercise_trc_maintenance
+  if [[ ${3:-} == bft-* ]]; then
+    source "$(dirname "$0")/test-udp-relay.sh"
+    exercise_udp_relay
+  fi
   exit 0
 fi
 if [[ $2 == migration ]]; then
@@ -235,11 +253,11 @@ cp -a "$live" "$root/snapshot/live"
 cp -a "$unitfile" "$root/snapshot/unit"
 (cd "$root/snapshot" && find live unit -type f -print0 | sort -z | xargs -0 sha256sum) >"$root/snapshot.sha256"
 (cd "$root/snapshot" && sha256sum --check "$root/snapshot.sha256")
-if cmp -s "$live/bin/hysteria-linux-amd64" "$artifacts/hysteria-linux-amd64"; then
+if cmp -s "$live/bin/hysteria-linux-amd64" "$candidate_kernel"; then
   [[ $(systemctl show -p ActiveState --value "$unit") == inactive ]]
   install -m 0755 "$artifacts/h-ui-linux-amd64" "$live/h-ui"
 else
-  install_pair "$artifacts/h-ui-linux-amd64" "$artifacts/hysteria-linux-amd64"
+  install_pair "$artifacts/h-ui-linux-amd64" "$candidate_kernel"
 fi
 if [[ $old_version == v1.1.0-rc.4 ]]; then
   # The old callback assumed port 8000. The new panel can use a
@@ -255,7 +273,7 @@ if [[ $old_version == v1.1.0-rc.3 ]]; then
   (cd "$live" && HUI_DATA="$live/" ./h-ui reset >"$root/new-reset.log")
   python3 "$(dirname "$0")/test-panel-admin-migration.py" "$live" "$root" reset
 fi
-check_proxy "$artifacts/hysteria-linux-amd64"
+check_proxy "$candidate_kernel"
 if [[ $old_version == v1.1.0-rc.4 ]]; then
   python3 "$(dirname "$0")/test-auth-isolation.py" "$panel_origin$panel_path" isolated
 fi
@@ -280,6 +298,13 @@ for path in ("capabilities", "traffic/batch"):
         assert f"account:{account_id}" in result["users"]
 PY
 
+if [[ ${3:-} == bft-stable && $2 == active ]]; then
+  if "$candidate_kernel" version --json | python3 -c 'import json, sys; sys.exit(json.load(sys.stdin).get("udpRelay", 0) != 1)'; then
+    source "$(dirname "$0")/test-udp-relay.sh"
+    exercise_udp_relay
+  fi
+fi
+
 systemctl stop "$unit"
 # Inject a real systemd start failure after the candidate has migrated SQLite.
 printf '\n[Service]\nExecStartPost=/bin/false\n' >>"$unitfile"
@@ -290,7 +315,7 @@ if systemctl start "$unit"; then
 fi
 restore "$2"
 panel_origin=http://127.0.0.1:8000
-[[ $("$live/h-ui" version) == "Better HY2 version $old_version" ]]
+[[ $("$live/h-ui" version) == "$old_product version $old_version" ]]
 cmp "$live/bin/hysteria-linux-amd64" "$artifacts/old-kernel"
 if [[ $2 == active ]]; then
   systemctl is-enabled --quiet "$unit"

@@ -168,7 +168,7 @@ func Run(ctx context.Context, opts Options, deps Dependencies) error {
 	}
 	if opts.CurrentVersion == release.TagName {
 		fmt.Fprintf(opts.Output, "BFT is already at %s\n", release.TagName)
-		return nil
+		return installBFTCommand(opts)
 	}
 
 	releaseLock, err := lockUpgrade(opts.InstallDir)
@@ -242,6 +242,9 @@ func Run(ctx context.Context, opts Options, deps Dependencies) error {
 			return err
 		}
 		pruneBackups(filepath.Join(opts.StateDir, "backups"), opts.BackupLimit)
+		if err := installBFTCommand(opts); err != nil {
+			return fmt.Errorf("upgraded to %s; finish setting up the CLI: %w", release.TagName, err)
+		}
 		return nil
 	}
 	if kernelDigest != "" {
@@ -259,11 +262,11 @@ func Run(ctx context.Context, opts Options, deps Dependencies) error {
 	if err != nil {
 		return fmt.Errorf("create pre-upgrade snapshot: %w", err)
 	}
-	if err := EnsureCLILink(opts.CLILinkPath, filepath.Join(opts.InstallDir, "h-ui")); err != nil {
-		return fmt.Errorf("prepare hui command before stopping service: %w", err)
-	}
 	if err := activateCandidate(candidate, release.TagName, active, snap, opts, deps); err != nil {
 		return err
+	}
+	if err := installBFTCommand(opts); err != nil {
+		return fmt.Errorf("upgraded to %s; finish setting up the CLI: %w", release.TagName, err)
 	}
 	if err := writeUpgradeRecord(snap.Dir, opts.CurrentVersion, release.TagName, "success", deps.Now()); err != nil {
 		fmt.Fprintf(opts.Output, "Warning: could not write upgrade record: %v\n", err)
@@ -318,9 +321,9 @@ func normalizeAndValidate(opts *Options, deps *Dependencies) error {
 		opts.SystemdUnitPath = defaults.SystemdUnitPath
 	}
 	if opts.CLILinkPath == "" {
-		opts.CLILinkPath = filepath.Join(opts.InstallDir, "hui")
+		opts.CLILinkPath = filepath.Join(opts.InstallDir, "bft")
 		if opts.InstallDir == defaults.InstallDir {
-			opts.CLILinkPath = "/usr/local/bin/hui"
+			opts.CLILinkPath = cliLinkPath
 		}
 	}
 	if err := validateCLILink(opts.CLILinkPath, filepath.Join(opts.InstallDir, "h-ui")); err != nil {
@@ -360,7 +363,7 @@ func normalizeAndValidate(opts *Options, deps *Dependencies) error {
 		return fmt.Errorf("unsupported platform %s/%s; D10 supports linux/amd64", deps.GOOS, deps.GOARCH)
 	}
 	if deps.EUID != 0 {
-		return errors.New("hui update must be run as root")
+		return errors.New("bft update must be run as root")
 	}
 	if opts.Version != "latest" && !releaseTagPattern.MatchString(opts.Version) {
 		return fmt.Errorf("invalid target version %q", opts.Version)

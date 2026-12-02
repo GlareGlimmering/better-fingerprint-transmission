@@ -19,7 +19,8 @@ import (
 	"h-ui/model/constant"
 )
 
-const cliLinkPath = "/usr/local/bin/hui"
+const cliLinkPath = "/usr/local/bin/bft"
+const legacyCLILinkPath = "/usr/local/bin/hui"
 
 type uninstallCommand func(...string) (string, error)
 type uninstallExec func(string, ...string) (string, error)
@@ -31,7 +32,7 @@ type uninstallService struct {
 
 type uninstallPlan struct {
 	services  []uninstallService
-	link      bool
+	links     []string
 	files     []string
 	dirs      []string
 	preserved []string
@@ -71,13 +72,13 @@ func runUninstall(opts Options, purge bool, in io.Reader, out io.Writer, run uni
 	for _, dir := range plan.dirs {
 		fmt.Fprintf(out, "Remove %s if empty\n", dir)
 	}
-	if plan.link {
-		fmt.Fprintf(out, "Remove %s -> %s\n", cliLinkPath, filepath.Join(opts.InstallDir, "h-ui"))
+	for _, link := range plan.links {
+		fmt.Fprintf(out, "Remove %s -> %s\n", link, filepath.Join(opts.InstallDir, "h-ui"))
 	}
 	for _, command := range plan.commands {
 		fmt.Fprintf(out, "Run %s\n", strings.Join(command, " "))
 	}
-	if len(plan.services) == 0 && !plan.link && len(plan.files) == 0 && len(plan.dirs) == 0 && len(plan.commands) == 0 {
+	if len(plan.services) == 0 && len(plan.links) == 0 && len(plan.files) == 0 && len(plan.dirs) == 0 && len(plan.commands) == 0 {
 		fmt.Fprintln(out, "No BFT uninstall items remain.")
 		return nil
 	}
@@ -110,9 +111,9 @@ func runUninstall(opts Options, purge bool, in io.Reader, out io.Writer, run uni
 				fmt.Fprintln(out, service.path)
 			}
 		}
-		if current.link {
-			if _, statErr := os.Lstat(cliLinkPath); !os.IsNotExist(statErr) {
-				fmt.Fprintln(out, cliLinkPath)
+		for _, link := range current.links {
+			if _, statErr := os.Lstat(link); !os.IsNotExist(statErr) {
+				fmt.Fprintln(out, link)
 			}
 		}
 		return err
@@ -124,9 +125,6 @@ func runUninstall(opts Options, purge bool, in io.Reader, out io.Writer, run uni
 func inspectUninstall(opts Options, run uninstallExec) (uninstallPlan, error) {
 	var plan uninstallPlan
 	binary := filepath.Join(opts.InstallDir, "h-ui")
-	if err := checkUninstallPath(cliLinkPath, false); err != nil {
-		return plan, err
-	}
 	panel := uninstallService{opts.ServiceName, opts.SystemdUnitPath}
 	removePanel, err := inspectUninstallService(panel, run, func(content string) bool { return standardUninstallUnit(opts, content) })
 	if err != nil {
@@ -146,11 +144,13 @@ func inspectUninstall(opts Options, run uninstallExec) (uninstallPlan, error) {
 	} else if !os.IsNotExist(err) {
 		return plan, err
 	}
-	if target, err := os.Readlink(cliLinkPath); err == nil {
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(cliLinkPath), target)
+	for _, link := range []string{cliLinkPath, legacyCLILinkPath} {
+		if err := checkUninstallPath(link, false); err != nil {
+			return plan, err
 		}
-		plan.link = filepath.Clean(target) == binary
+		if pointsToProgram(link, binary) {
+			plan.links = append(plan.links, link)
+		}
 	}
 	entries, err := uninstallDirEntries(opts.InstallDir)
 	if err != nil {
@@ -451,9 +451,11 @@ func applyUninstall(opts Options, plan uninstallPlan, run uninstallExec) error {
 			return fmt.Errorf("remove empty directory %s: %w", dir, err)
 		}
 	}
-	if plan.link {
-		if err := os.Remove(cliLinkPath); err != nil && !os.IsNotExist(err) {
-			return err
+	for _, link := range plan.links {
+		if pointsToProgram(link, binary) {
+			if err := os.Remove(link); err != nil && !os.IsNotExist(err) {
+				return err
+			}
 		}
 	}
 	return nil

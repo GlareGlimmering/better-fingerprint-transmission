@@ -39,6 +39,25 @@ func AccountOutboundOptions(c *gin.Context) {
 	vo.Success(options, c)
 }
 
+func ExportRelayClientProfile(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	var request struct {
+		AccountID  int64  `json:"accountId" binding:"required,gt=0"`
+		ListenPort uint16 `json:"listenPort" binding:"required"`
+		ServerName string `json:"serverName" binding:"max=253"`
+	}
+	if c.ShouldBindJSON(&request) != nil {
+		vo.Fail(constant.InvalidError, c)
+		return
+	}
+	profile, err := service.BuildRelayClientProfile(request.AccountID, request.ListenPort, request.ServerName)
+	if err != nil {
+		vo.Fail(err.Error(), c)
+		return
+	}
+	vo.Success(profile, c)
+}
+
 func Login(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	var credentials dto.LoginDto
