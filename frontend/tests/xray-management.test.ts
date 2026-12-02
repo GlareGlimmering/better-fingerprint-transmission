@@ -37,7 +37,7 @@ test("Xray page groups service, outbound, and configuration actions", () => {
 
 test("missing Xray runtime is explicit and cannot be started", () => {
   assert.match(component, /status\.runtimeReady \? \$t\('xray\.tipStart'\)/);
-  assert.match(component, /:disabled="!status\.runtimeReady"/);
+  assert.match(component, /:disabled="installLocked \|\| !status\.runtimeReady"/);
   assert.match(component, /status\.runtimeState === "not_installed"/);
   assert.match(component, /xray\.serviceMissingState/);
   assert.match(component, /xray\.notAppliedState/);
@@ -94,14 +94,35 @@ test("failed node apply keeps the editor open and restores the local row", () =>
 });
 
 test("native SOCKS5 tests are available without a running Xray", () => {
-  assert.match(component, /:disabled="!scope\.row\.enabled \|\| \(scope\.row\.protocol !== 'socks5' && !status\.running\) \|\| testing\[scope\.row\.id\]"/);
+  assert.match(component, /:disabled="loading \|\| installLocked \|\| !scope\.row\.enabled \|\| \(scope\.row\.protocol !== 'socks5' && !status\.running\) \|\| testing\[scope\.row\.id\]"/);
 });
 
 test("Xray install is a single action and node edits keep applying automatically", () => {
   assert.doesNotMatch(component, /@click="(?:saveAndApply|saveDraft|validateConfig)"/);
-  const install = component.slice(component.indexOf("const install ="), component.indexOf("const runAction ="));
-  assert.match(install, /await installXrayApi\(settings.version\)/);
-  assert.doesNotMatch(install, /ElMessageBox|applyXrayApi/);
+  assert.match(component, /emit\('install', settings\.version\)/);
+  assert.match(api, /url: "\/xray\/installJob", method: "post"/);
+});
+
+test("uninstalled adapters are unavailable while native SOCKS5 is still selectable", () => {
+  assert.match(component, /status\.serviceInstalled && status\.installedVersions\.includes\(settings\.version\)/);
+  assert.match(component, /value="vless" :disabled="!adapterAvailable"/);
+  assert.match(component, /value="http" :disabled="!adapterAvailable"/);
+  assert.match(component, /protocol: adapterAvailable\.value \? "vless" : "socks5"/);
+  assert.match(component, /editor\.protocol !== "socks5" && !adapterAvailable\.value/);
+});
+
+test("outbound page resumes the server-side installation and refreshes status after it finishes", () => {
+  const nodes = readFileSync(new URL("../src/views/xray/nodes.vue", import.meta.url), "utf8");
+  assert.match(nodes, /onMounted\(checkInstall\)/);
+  assert.match(nodes, /await getXrayInstallStatusApi\(\)/);
+  assert.match(nodes, /installResult\.value\?\.state === "pending"/);
+  assert.match(nodes, /window\.clearTimeout\(timer\)/);
+  assert.match(nodes, /<el-progress[^>]+:indeterminate="true"/);
+  assert.match(nodes, /installResult\?\.state === 'succeeded'/);
+  assert.match(nodes, /installResult\?\.state === 'failed'/);
+  assert.match(component, /!installLocked && \(status\.error \|\| status\.lastApplyError\)/);
+  assert.match(component, /watch\(\(\) => props\.installLocked,[\s\S]*?if \(!locked\) void load\(/);
+  assert.match(component, /installFailed \? "xray\.retryInstall"/);
 });
 
 test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => {
@@ -109,10 +130,10 @@ test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => 
   const nodes = readFileSync(new URL("../src/views/xray/nodes.vue", import.meta.url), "utf8");
   assert.match(nodes, /const activeLane = ref\("standard"\)/);
   assert.match(nodes, /<el-tabs v-model="activeLane" class="route-tabs">/);
-  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.standardRoutes'\)" name="standard" lazy>\s*<StandardRoutes \/>/);
-  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays\s*\/>/);
+  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.standardRoutes'\)" name="standard" lazy>\s*<StandardRoutes :install-locked="installLocked"/);
+  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays :install-locked="installLocked" \/>/);
   assert.doesNotMatch(nodes, /el-collapse/);
-  assert.doesNotMatch(nodes, /getXrayStatusApi|installXrayApi|editor\.uuid/);
+  assert.doesNotMatch(nodes, /getXrayStatusApi|editor\.uuid/);
   assert.doesNotMatch(relay, /legacyAdapterAccounts|legacyAdapterCheckFailed/);
   assert.match(relay, /!inventory\?\.supported \|\| loading/);
   assert.match(relay, /addFixedUDPRelayApi\(relay\)/);

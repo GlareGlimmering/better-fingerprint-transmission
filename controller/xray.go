@@ -78,6 +78,27 @@ func InstallXrayVersion(c *gin.Context) {
 	vo.Success(nil, c)
 }
 
+var xrayInstallJobs = operationJobs{name: "Xray installation"}
+
+func BeginXrayInstall(c *gin.Context) {
+	input, err := validateField(c, dto.XrayVersionDto{})
+	if err != nil {
+		return
+	}
+	version := strings.TrimSpace(*input.Version)
+	result, err := xrayInstallJobs.begin(func() error { return service.InstallXrayVersion(version) })
+	if err != nil {
+		vo.Fail(err.Error(), c)
+		return
+	}
+	vo.Success(result, c)
+}
+
+func XrayInstallStatus(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	vo.Success(xrayInstallJobs.latest(), c)
+}
+
 func UploadXrayCA(c *gin.Context) {
 	file, _, err := c.Request.FormFile("file")
 	if err != nil {

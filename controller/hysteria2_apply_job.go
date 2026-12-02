@@ -12,39 +12,40 @@ import (
 	"h-ui/service"
 )
 
-const maxHysteria2ApplyResults = 16
+const maxOperationResults = 16
 
-type hysteria2ApplyResult struct {
+type operationResult struct {
 	ID    string `json:"id"`
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
 }
 
-// HY2 operations can outlive an individual HTTP proxy request.
-type hysteria2ApplyJobs struct {
+// Operations can outlive an individual HTTP proxy request.
+type operationJobs struct {
+	name    string
 	mu      sync.Mutex
-	results []hysteria2ApplyResult
+	results []operationResult
 }
 
-var configApplyJobs hysteria2ApplyJobs
+var configApplyJobs = operationJobs{name: "Hysteria2"}
 
-func (jobs *hysteria2ApplyJobs) begin(apply func() error) (hysteria2ApplyResult, error) {
+func (jobs *operationJobs) begin(apply func() error) (operationResult, error) {
 	jobs.mu.Lock()
 	defer jobs.mu.Unlock()
 	if n := len(jobs.results); n > 0 && jobs.results[n-1].State == "pending" {
-		return hysteria2ApplyResult{}, errors.New("a Hysteria2 operation is already running")
+		return operationResult{}, errors.New(jobs.name + " operation is already running")
 	}
 	id, err := uuid.NewRandom()
 	if err != nil {
-		return hysteria2ApplyResult{}, errors.New("could not create a Hysteria2 configuration operation")
+		return operationResult{}, errors.New("could not create " + jobs.name + " operation")
 	}
-	result := hysteria2ApplyResult{ID: id.String(), State: "pending"}
-	if len(jobs.results) == maxHysteria2ApplyResults {
+	result := operationResult{ID: id.String(), State: "pending"}
+	if len(jobs.results) == maxOperationResults {
 		copy(jobs.results, jobs.results[1:])
-		jobs.results = jobs.results[:maxHysteria2ApplyResults-1]
+		jobs.results = jobs.results[:maxOperationResults-1]
 	}
 	jobs.results = append(jobs.results, result)
-	go func(result hysteria2ApplyResult) {
+	go func(result operationResult) {
 		result.State = "succeeded"
 		if err := apply(); err != nil {
 			result.State = "failed"
@@ -57,7 +58,17 @@ func (jobs *hysteria2ApplyJobs) begin(apply func() error) (hysteria2ApplyResult,
 	return result, nil
 }
 
-func (jobs *hysteria2ApplyJobs) status(id string) (hysteria2ApplyResult, bool) {
+func (jobs *operationJobs) latest() *operationResult {
+	jobs.mu.Lock()
+	defer jobs.mu.Unlock()
+	if len(jobs.results) == 0 {
+		return nil
+	}
+	result := jobs.results[len(jobs.results)-1]
+	return &result
+}
+
+func (jobs *operationJobs) status(id string) (operationResult, bool) {
 	jobs.mu.Lock()
 	defer jobs.mu.Unlock()
 	for _, result := range jobs.results {
@@ -65,7 +76,7 @@ func (jobs *hysteria2ApplyJobs) status(id string) (hysteria2ApplyResult, bool) {
 			return result, true
 		}
 	}
-	return hysteria2ApplyResult{}, false
+	return operationResult{}, false
 }
 
 func BeginHysteria2ConfigApply(c *gin.Context) {

@@ -56,7 +56,7 @@ func TestHysteria2LifecycleAsyncReturnsJobAndStartupError(t *testing.T) {
 	})
 	close(gate)
 	var envelope struct {
-		Data hysteria2ApplyResult
+		Data operationResult
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &envelope); err != nil || envelope.Data.State != "pending" || envelope.Data.ID == "" {
 		t.Fatalf("expected a pending operation, response=%s error=%v", recorder.Body.String(), err)

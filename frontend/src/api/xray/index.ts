@@ -14,8 +14,17 @@ export const getXraySettingsApi = (): AxiosPromise<XraySettings> =>
 export const saveXrayDraftApi = (data: XraySettings): AxiosPromise =>
   request({ url: "/xray/draft", method: "post", data });
 
-export const installXrayApi = (version: string): AxiosPromise =>
-  request({ url: "/xray/install", method: "post", data: { version } });
+export interface XrayInstallResult {
+  id: string;
+  state: "pending" | "succeeded" | "failed";
+  error?: string;
+}
+
+export const beginXrayInstallApi = (version: string): AxiosPromise<XrayInstallResult> =>
+  request({ url: "/xray/installJob", method: "post", data: { version } });
+
+export const getXrayInstallStatusApi = (): AxiosPromise<XrayInstallResult | null> =>
+  request({ url: "/xray/installJob", method: "get" });
 
 export const validateXrayApi = (): AxiosPromise<XrayValidation> =>
   request({ url: "/xray/validate", method: "post" });
