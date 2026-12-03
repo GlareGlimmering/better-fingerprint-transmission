@@ -32,6 +32,10 @@ type XrayManagedOutbound struct {
 	SOCKSListen string `json:"socksListen"`
 	SOCKSPort   uint16 `json:"socksPort"`
 	OutboundTag string `json:"outboundTag"`
+	HY2CA       string `json:"hy2Ca,omitempty"`
+	ProbeTCP    string `json:"probeTcp,omitempty"`
+	ProbeUDP    string `json:"probeUdp,omitempty"`
+	LocalSecret string `json:"localSecret,omitempty"`
 }
 
 func DefaultXraySettings() XraySettings {

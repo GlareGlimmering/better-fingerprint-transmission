@@ -6,7 +6,7 @@ export interface XraySettings {
 export interface XrayOutbound {
   id: string;
   name: string;
-  protocol: "vless" | "http" | "socks5";
+  protocol: "vless" | "http" | "socks5" | "hy2";
   enabled: boolean;
   address: string;
   port: number;
@@ -23,6 +23,12 @@ export interface XrayOutbound {
   socksListen: "127.0.0.1";
   socksPort: number;
   outboundTag: string;
+  hy2Ca?: string;
+  hy2CaSet?: boolean;
+  probeTcp?: string;
+  probeUdp?: string;
+  adapterState?: string;
+  probeReady?: boolean;
 }
 
 export interface XrayCAStatus {

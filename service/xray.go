@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -138,6 +139,26 @@ func SaveXrayDraft(input bo.XraySettings) error {
 		} else if input.Outbounds[index].Password == "" {
 			input.Outbounds[index].Password = currentByID[input.Outbounds[index].ID].Password
 		}
+		node := &input.Outbounds[index]
+		old := currentByID[node.ID]
+		if node.Protocol == "hy2" {
+			if old.ID != "" && old.Protocol != "hy2" {
+				return errors.New("create a separate node to change the outbound protocol to HY2")
+			}
+			if node.HY2CA == "" {
+				node.HY2CA = old.HY2CA
+			}
+			node.LocalSecret = old.LocalSecret
+			if node.LocalSecret == "" {
+				node.LocalSecret = uuid.NewString()
+			}
+			node.UUID = ""
+		} else {
+			if old.Protocol == "hy2" {
+				return errors.New("create a separate node to change the outbound protocol from HY2")
+			}
+			node.HY2CA, node.ProbeTCP, node.ProbeUDP, node.LocalSecret = "", "", "", ""
+		}
 		if existing, ok := currentByID[input.Outbounds[index].ID]; ok && existing.OutboundTag != "" {
 			input.Outbounds[index].OutboundTag = existing.OutboundTag
 		} else if input.Outbounds[index].OutboundTag == "" {
@@ -183,14 +204,22 @@ func maskedXraySettings(settings bo.XraySettings) vo.XraySettingsVo {
 		if outbound.UUID != "" {
 			masked = "********"
 		}
-		result.Outbounds = append(result.Outbounds, vo.XrayManagedOutboundVo{
+		item := vo.XrayManagedOutboundVo{
 			ID: outbound.ID, Name: outbound.Name, Protocol: outbound.Protocol, Enabled: outbound.Enabled,
 			Address: outbound.Address, Port: outbound.Port, UUID: masked, UUIDSet: outbound.UUID != "",
 			Username: outbound.Username, PasswordSet: outbound.Password != "",
 			TCPSupported: true, UDPSupported: outbound.Protocol != "http",
 			Network: outbound.Network, TLSSNI: outbound.TLSSNI, UseCustomCA: outbound.UseCustomCA,
 			SOCKSListen: outbound.SOCKSListen, SOCKSPort: outbound.SOCKSPort, OutboundTag: outbound.OutboundTag,
-		})
+		}
+		if outbound.Protocol == "hy2" {
+			item.HY2CASet, item.ProbeTCP, item.ProbeUDP = outbound.HY2CA != "", outbound.ProbeTCP, outbound.ProbeUDP
+			item.AdapterState = "not_applied"
+			if adapter := hy2Adapters.lookup(outbound); adapter != nil {
+				item.AdapterState, item.ProbeReady = adapter.status()
+			}
+		}
+		result.Outbounds = append(result.Outbounds, item)
 	}
 	return result
 }
@@ -215,7 +244,7 @@ func validateXraySettings(settings bo.XraySettings, requireInstalled bool) error
 			return fmt.Errorf("duplicate or empty Xray outbound name %q", outbound.Name)
 		}
 		names[nameKey] = true
-		usesAdapter := outbound.Protocol == "vless" || outbound.Protocol == "http"
+		usesAdapter := outbound.Protocol == "vless" || outbound.Protocol == "http" || outbound.Protocol == "hy2"
 		if usesAdapter {
 			if outbound.SOCKSListen != constant.XraySOCKSListen {
 				return fmt.Errorf("outbound %q SOCKS5 adapter must listen on %s", outbound.Name, constant.XraySOCKSListen)
@@ -229,10 +258,15 @@ func validateXraySettings(settings bo.XraySettings, requireInstalled bool) error
 			}
 			tags[outbound.OutboundTag] = true
 		}
-		if !validHost(outbound.Address) || outbound.Port == 0 {
+		validAddress := validHost(outbound.Address) || (outbound.Protocol == "hy2" && net.ParseIP(outbound.Address) != nil)
+		if !validAddress || outbound.Port == 0 {
 			return fmt.Errorf("outbound %q has an invalid proxy server", outbound.Name)
 		}
 		switch outbound.Protocol {
+		case "hy2":
+			if err := validateHY2Outbound(outbound); err != nil {
+				return fmt.Errorf("outbound %q: %w", outbound.Name, err)
+			}
 		case "vless":
 			if outbound.Network != "tcp" {
 				return fmt.Errorf("outbound %q only supports VLESS TCP TLS", outbound.Name)
@@ -335,6 +369,9 @@ func validateXrayOutboundReferences(previous, settings bo.XraySettings) error {
 		if !strings.EqualFold(old.Name, next.Name) {
 			return fmt.Errorf("outbound node %q cannot be renamed while referenced by an account", old.Name)
 		}
+		if old.Protocol == "hy2" && old != next {
+			return fmt.Errorf("outbound node %q is still referenced; create and test a replacement before moving its accounts", old.Name)
+		}
 	}
 	config, err := GetHysteria2Config()
 	if err != nil {
@@ -381,7 +418,7 @@ func managedAdapterRule(rule bo.ServerConfigOutboundEntry, node bo.XrayManagedOu
 	if node.Protocol == "socks5" {
 		return *rule.SOCKS5.Addr == net.JoinHostPort(node.Address, strconv.Itoa(int(node.Port)))
 	}
-	if node.Protocol != "vless" && node.Protocol != "http" {
+	if node.Protocol != "vless" && node.Protocol != "http" && node.Protocol != "hy2" {
 		return false
 	}
 	return *rule.SOCKS5.Addr == net.JoinHostPort(node.SOCKSListen, strconv.Itoa(int(node.SOCKSPort)))
@@ -452,7 +489,7 @@ func GenerateXrayConfig(settings bo.XraySettings) ([]byte, error) {
 		Routing:   bo.XrayRouting{Rules: []bo.XrayRoutingRule{}},
 	}
 	for _, outbound := range settings.Outbounds {
-		if !outbound.Enabled || outbound.Protocol == "socks5" {
+		if !outbound.Enabled || (outbound.Protocol != "vless" && outbound.Protocol != "http") {
 			continue
 		}
 		inboundTag := "hui-socks-" + outbound.ID
@@ -613,6 +650,16 @@ func ApplyXrayDraft() error {
 		return previousErr
 	}
 	if err := validateXrayOutboundReferences(previous, settings); err != nil {
+		setXrayApplyStatus(err)
+		return err
+	}
+	oldHY2, oldOther := splitHY2Nodes(previous.Outbounds)
+	newHY2, newOther := splitHY2Nodes(settings.Outbounds)
+	if !slices.Equal(oldHY2, newHY2) {
+		err := errors.New("apply HY2 changes separately from changes to other outbound protocols")
+		if previous.Version == settings.Version && slices.Equal(oldOther, newOther) {
+			err = applyHY2OutboundDraft(previous, settings)
+		}
 		setXrayApplyStatus(err)
 		return err
 	}
@@ -945,6 +992,13 @@ func TestXrayOutbound(id, protocol string) vo.XrayTestVo {
 		result.Error = err.Error()
 		return result
 	}
+	if outbound.Protocol == "hy2" {
+		if adapter := hy2Adapters.lookup(outbound); adapter != nil {
+			return adapter.test(result)
+		}
+		result.Error = "adapter_down"
+		return result
+	}
 	if outbound.Protocol == "http" && protocol == "udp" {
 		result.Supported = false
 		result.Error = "HTTP proxy nodes do not support UDP"
@@ -1227,6 +1281,16 @@ func socks5UDPQuery(proxyAddress string, timeout time.Duration) error {
 }
 
 func socks5UDPQueryAuth(proxyAddress, username, password string, timeout time.Duration) error {
+	id := uint16(time.Now().UnixNano())
+	return socks5UDPExchange(proxyAddress, username, password, xrayUDPTestHost, xrayUDPTestPort, buildDNSQuery(id), timeout, false, func(payload []byte) error {
+		if len(payload) < 12 || binary.BigEndian.Uint16(payload[:2]) != id || payload[2]&0x80 == 0 {
+			return errors.New("invalid DNS response through SOCKS5")
+		}
+		return nil
+	})
+}
+
+func socks5UDPExchange(proxyAddress, username, password, host string, port uint16, requestPayload []byte, timeout time.Duration, loopbackOnly bool, verify func([]byte) error) error {
 	control, err := net.DialTimeout("tcp", proxyAddress, timeout)
 	if err != nil {
 		return fmt.Errorf("connect local SOCKS5: %w", err)
@@ -1248,16 +1312,20 @@ func socks5UDPQueryAuth(proxyAddress, username, password string, timeout time.Du
 		host, _, _ := net.SplitHostPort(proxyAddress)
 		relay.IP = net.ParseIP(host)
 	}
+	if loopbackOnly && !relay.IP.IsLoopback() {
+		return errors.New("HY2 SOCKS5 returned a non-loopback UDP relay")
+	}
 	udpConn, err := net.DialUDP("udp", nil, relay)
 	if err != nil {
 		return err
 	}
 	defer udpConn.Close()
 	_ = udpConn.SetDeadline(time.Now().Add(timeout))
-	id := uint16(time.Now().UnixNano())
-	dns := buildDNSQuery(id)
-	header, _ := socks5UDPHeader(xrayUDPTestHost, xrayUDPTestPort)
-	if _, err = udpConn.Write(append(header, dns...)); err != nil {
+	header, err := socks5UDPHeader(host, port)
+	if err != nil {
+		return err
+	}
+	if _, err = udpConn.Write(append(header, requestPayload...)); err != nil {
 		return err
 	}
 	response := make([]byte, 2048)
@@ -1269,10 +1337,7 @@ func socks5UDPQueryAuth(proxyAddress, username, password string, timeout time.Du
 	if err != nil {
 		return err
 	}
-	if len(payload) < 12 || binary.BigEndian.Uint16(payload[:2]) != id || payload[2]&0x80 == 0 {
-		return errors.New("invalid DNS response through SOCKS5")
-	}
-	return nil
+	return verify(payload)
 }
 
 func socks5Authenticate(conn net.Conn, username, password string) error {

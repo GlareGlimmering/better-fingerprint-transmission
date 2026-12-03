@@ -53,6 +53,10 @@ func InitHysteria2() error {
 		return fmt.Errorf("initialize managed hysteria2 kernel: %w", err)
 	}
 
+	if err := startAppliedHY2Adapters(); err != nil {
+		return fmt.Errorf("initialize managed HY2 outbound adapters: %w", err)
+	}
+
 	config, err := dao.GetConfig("key = ?", constant.Hysteria2Enable)
 	if err != nil {
 		return err

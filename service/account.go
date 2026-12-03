@@ -43,6 +43,9 @@ func SaveAccountWithResult(account entity.Account, existingBindings map[string]s
 		return result, err
 	}
 	account.Outbound = &outbound
+	if err := requireHY2BindingProof(outbound); err != nil {
+		return result, err
+	}
 	if account.Role == nil {
 		role := "user"
 		account.Role = &role
@@ -207,6 +210,11 @@ func UpdateAccountWithResult(account entity.Account) (AccountUpdateResult, error
 	if hasBandwidth && *current.Role != "user" {
 		return result, errors.New("bandwidth can only be configured for proxy accounts")
 	}
+	if account.Outbound != nil && !strings.EqualFold(AccountOutbound(current), *account.Outbound) {
+		if err := requireHY2BindingProof(*account.Outbound); err != nil {
+			return result, err
+		}
+	}
 	previous := accountUpdateSnapshot(current, updates)
 	if err := dao.UpdateAccount([]int64{*account.Id}, updates); err != nil {
 		return result, err
@@ -291,6 +299,9 @@ func planAccountOutboundBindings(config bo.Hysteria2ServerConfig, before []entit
 			if name == "" {
 				return nil, nil, fmt.Errorf("select an outbound for account %q", username)
 			}
+			if err := requireHY2BindingProof(name); err != nil {
+				return nil, nil, err
+			}
 			previous[*account.Id] = AccountOutbound(*account)
 			account.Outbound = &name
 		}
@@ -342,7 +353,7 @@ func applyAccountRoutingMutation(before []entity.Account) (AccountUpdateResult, 
 }
 
 func accountRoutingBindings(config bo.Hysteria2ServerConfig, accounts []entity.Account) (map[string]string, error) {
-	settings, err := loadXraySettings(constant.XrayDraftConfig)
+	settings, err := loadTransportOutboundNodes()
 	if err != nil {
 		return nil, err
 	}

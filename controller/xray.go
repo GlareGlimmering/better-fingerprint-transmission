@@ -7,6 +7,7 @@ import (
 	"h-ui/model/vo"
 	"h-ui/service"
 	"io"
+	"net/http"
 	"strings"
 )
 
@@ -20,6 +21,7 @@ func GetXraySettings(c *gin.Context) {
 }
 
 func SaveXrayDraft(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
 	input, err := validateField(c, dto.XraySettingsDto{})
 	if err != nil {
 		return
@@ -36,6 +38,9 @@ func SaveXrayDraft(c *gin.Context) {
 			TLSSNI: strings.TrimSpace(valueOrEmpty(item.TLSSNI)), UseCustomCA: boolOrFalse(item.UseCustomCA),
 			SOCKSListen: strings.TrimSpace(valueOrEmpty(item.SOCKSListen)), SOCKSPort: uint16OrZero(item.SOCKSPort),
 			OutboundTag: strings.TrimSpace(valueOrEmpty(item.OutboundTag)),
+			HY2CA:       strings.TrimSpace(valueOrEmpty(item.HY2CA)),
+			ProbeTCP:    strings.TrimSpace(valueOrEmpty(item.ProbeTCP)),
+			ProbeUDP:    strings.TrimSpace(valueOrEmpty(item.ProbeUDP)),
 		}
 		if item.ID != nil {
 			outbound.ID = strings.TrimSpace(*item.ID)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { validateOutboundEditor } from "../src/views/xray/outbound-form.ts";
+import { needsXrayRuntime, validateOutboundEditor } from "../src/views/xray/outbound-form.ts";
 
 import { relayEndpoint } from "../src/views/xray/relay-endpoint.ts";
 
@@ -23,6 +23,23 @@ const api = readFileSync(
   new URL("../src/api/xray/index.ts", import.meta.url),
   "utf8"
 );
+
+test("HY2 requires relay credentials, CA and two echo endpoints without requiring Xray", () => {
+  const node = {
+    id: "", name: "HY2", protocol: "hy2", enabled: true, address: "exit.example", port: 443,
+    uuid: "", uuidSet: false, username: "relay-a", password: "fixture", passwordSet: false,
+    tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "exit.example",
+    useCustomCa: false, socksListen: "127.0.0.1", socksPort: 11092, outboundTag: "",
+    hy2Ca: "PEM", probeTcp: "192.0.2.10:18080", probeUdp: "192.0.2.10:18081",
+  } as const;
+  assert.equal(needsXrayRuntime("hy2"), false);
+  assert.equal(needsXrayRuntime("vless"), true);
+  assert.equal(validateOutboundEditor(node, [], ""), undefined);
+  assert.equal(validateOutboundEditor({ ...node, password: "" }, [], ""), "hy2CredentialsRequired");
+  assert.equal(validateOutboundEditor({ ...node, hy2Ca: "" }, [], ""), "hy2CARequired");
+  assert.equal(validateOutboundEditor({ ...node, probeUdp: "" }, [], ""), "hy2ProbesRequired");
+  assert.match(component, /label="HY2" value="hy2" \/>/);
+});
 
 test("Xray page groups service, outbound, and configuration actions", () => {
   assert.match(component, /xray\.serviceTitle/);
@@ -94,7 +111,7 @@ test("failed node apply keeps the editor open and restores the local row", () =>
 });
 
 test("native SOCKS5 tests are available without a running Xray", () => {
-  assert.match(component, /:disabled="loading \|\| installLocked \|\| !scope\.row\.enabled \|\| \(scope\.row\.protocol !== 'socks5' && !status\.running\) \|\| testing\[scope\.row\.id\]"/);
+  assert.match(component, /:disabled="loading \|\| installLocked \|\| !scope\.row\.enabled \|\| \(needsXrayRuntime\(scope\.row\.protocol\) && !status\.running\) \|\| testing\[scope\.row\.id\]"/);
 });
 
 test("Xray install is a single action and node edits keep applying automatically", () => {
@@ -108,7 +125,7 @@ test("uninstalled adapters are unavailable while native SOCKS5 is still selectab
   assert.match(component, /value="vless" :disabled="!adapterAvailable"/);
   assert.match(component, /value="http" :disabled="!adapterAvailable"/);
   assert.match(component, /protocol: adapterAvailable\.value \? "vless" : "socks5"/);
-  assert.match(component, /editor\.protocol !== "socks5" && !adapterAvailable\.value/);
+  assert.match(component, /needsXrayRuntime\(editor\.protocol\) && !adapterAvailable\.value/);
 });
 
 test("outbound page resumes the server-side installation and refreshes status after it finishes", () => {

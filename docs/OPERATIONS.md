@@ -33,3 +33,13 @@ Download `h-ui-linux-amd64`, `bft-core-linux-amd64`, `HY2-PAIR.json`, `SHA256SUM
 ## Study a multi-hop path
 
 Use endpoints you control. Record the topology, software versions, and collection points. Capture a direct baseline, then repeat the same traffic over the selected route. Compare the same fields at each observation point and report changed, preserved, and unavailable fields separately. Repeat TCP and UDP trials separately. Account for differences in collection points and encryption when interpreting results.
+## Second-hop HY2 pilot
+
+Use the TRC development line for integration with a dedicated BFT Exit test instance. Configure the exit's HY2 UDP listener with a server certificate, a separate relay identity and key, and its trusted CA. Keep the exit's server private key on the exit. For the two probes, provide TCP and UDP echo endpoints reachable from the exit. Each must return the exact bytes received. Restrict both probes to your test environment.
+
+1. In **Outbound Nodes**, add an enabled **HY2** node. Enter the exit address, UDP port, certificate DNS name, private CA PEM, relay identity and key, a free local SOCKS5 port, and both echo endpoints as IP:port. Use brackets around IPv6 addresses in the echo fields.
+2. Use **Test** to check TCP and UDP. The panel also checks both paths every 20 seconds after the adapter starts. A local listener is only the first stage. Fresh successful echoes from the current adapter are required before selecting it for a new binding.
+3. Change a single test account's outbound and reconnect it with its existing credentials. A running transport reload disconnects current sessions, including other accounts, so schedule the change accordingly. Each enabled HY2 node runs one independent client shared by accounts bound to it. An in-use HY2 node's connection settings stay fixed. To rotate them, create and test a replacement node first.
+4. Keep an existing VLESS node and a separate fixed UDP account as controls. Test real TCP and UDP transfers and compare payload counters and configured upload/download limits. Stop the HY2 exit during a transfer. Verify that the test account loses connectivity, the control routes continue working, and the test account can recover by explicitly selecting VLESS and reconnecting with the original credentials while HY2 remains down. Measure automatic recovery separately after restarting the exit.
+
+Record latency, throughput and CPU time for the same transfer size and destination on both ordinary routes. The localhost Core integration check covers verified TLS, authentication, independent echo results and failure without fallback. Multi-host timing and the three concurrent paths are acceptance checks on the test environment.

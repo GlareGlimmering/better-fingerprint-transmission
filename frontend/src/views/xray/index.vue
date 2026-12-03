@@ -55,6 +55,10 @@
         <el-table-column :label="$t('xray.lastTest')" min-width="187">
           <template #default="scope">
             <div class="test-results" :aria-label="$t('xray.lastTestOnly')">
+              <el-tag v-if="scope.row.protocol === 'hy2' && scope.row.enabled" size="small"
+                :type="scope.row.probeReady ? 'success' : 'info'">
+                {{ scope.row.probeReady ? $t("xray.hy2.ready") : adapterStateLabel(scope.row.adapterState) }}
+              </el-tag>
               <div :class="testClass(scope.row.id, 'tcp')">
                 <span class="test-protocol">TCP</span>
                 <span>{{ protocolTestSummary(scope.row.id, "tcp") }}</span>
@@ -68,7 +72,7 @@
         </el-table-column>
         <el-table-column :label="$t('common.operate')" :width="compactTable ? 106 : 180" fixed="right" class-name="node-actions-cell">
           <template #default="scope">
-            <el-tooltip :content="$t('xray.tipTest')"><el-button link type="primary" :loading="testing[scope.row.id]" :disabled="loading || installLocked || !scope.row.enabled || (scope.row.protocol !== 'socks5' && !status.running) || testing[scope.row.id]" @click="testOutbound(scope.row)">{{ $t("xray.test") }}</el-button></el-tooltip>
+            <el-tooltip :content="$t('xray.tipTest')"><el-button link type="primary" :loading="testing[scope.row.id]" :disabled="loading || installLocked || !scope.row.enabled || (needsXrayRuntime(scope.row.protocol) && !status.running) || testing[scope.row.id]" @click="testOutbound(scope.row)">{{ $t("xray.test") }}</el-button></el-tooltip>
             <el-button link type="primary" :disabled="loading || installLocked" @click="openEdit(scope.row)">{{ $t("common.update") }}</el-button>
             <el-tooltip :content="$t('xray.tipDelete')"><el-button link type="danger" :disabled="loading || installLocked" @click="removeOutbound(scope.row)">{{ $t("common.delete") }}</el-button></el-tooltip>
           </template>
@@ -90,12 +94,12 @@
 
     <el-dialog v-model="editorVisible" :title="editingId ? $t('xray.editOutbound') : $t('xray.addOutbound')"
       width="min(42rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body destroy-on-close
-      :close-on-click-modal="!loading" :close-on-press-escape="!loading" :show-close="!loading">
+      :close-on-click-modal="!loading" :close-on-press-escape="!loading" :show-close="!loading" @closed="clearEditorCredentials">
       <el-form ref="editorRef" :model="editor" :rules="rules" :disabled="loading || installLocked" label-position="top">
         <div class="form-section-title">{{ $t("xray.basicFields") }}</div>
-        <el-form-item :label="$t('xray.protocol')" prop="protocol"><el-select v-model="editor.protocol" :disabled="!!editingId" class="full-width"><el-option label="VLESS" value="vless" :disabled="!adapterAvailable" /><el-option label="HTTP Proxy" value="http" :disabled="!adapterAvailable" /><el-option label="SOCKS5 Proxy" value="socks5" /></el-select><div class="field-help">{{ $t(`xray.protocolHelp.${editor.protocol}`) }}</div><div v-if="!adapterAvailable" class="field-help">{{ $t("xray.installRequiredForAdapters") }}</div></el-form-item>
+        <el-form-item :label="$t('xray.protocol')" prop="protocol"><el-select v-model="editor.protocol" :disabled="!!editingId" class="full-width"><el-option label="HY2" value="hy2" /><el-option label="VLESS" value="vless" :disabled="!adapterAvailable" /><el-option label="HTTP Proxy" value="http" :disabled="!adapterAvailable" /><el-option label="SOCKS5 Proxy" value="socks5" /></el-select><div class="field-help">{{ $t(editor.protocol === "hy2" ? "xray.hy2.protocol" : `xray.protocolHelp.${editor.protocol}`) }}</div><div v-if="!adapterAvailable" class="field-help">{{ $t("xray.installRequiredForAdapters") }}</div></el-form-item>
         <el-form-item :label="$t('xray.name')" prop="name"><el-input v-model="editor.name" maxlength="64" show-word-limit /><div class="field-help">{{ $t("xray.nameHelp") }}</div></el-form-item>
-        <el-row :gutter="12"><el-col :xs="24" :sm="16"><el-form-item :label="$t('xray.address')" prop="address"><el-input v-model="editor.address" /></el-form-item></el-col><el-col :xs="24" :sm="8"><el-form-item :label="$t('xray.port')" prop="port"><el-input-number v-model="editor.port" :controls="false" :min="1" :max="65535" class="full-width" /></el-form-item></el-col></el-row>
+        <el-row :gutter="12"><el-col :xs="24" :sm="16"><el-form-item :label="$t('xray.address')" prop="address"><el-input v-model="editor.address" /></el-form-item></el-col><el-col :xs="24" :sm="8"><el-form-item :label="editor.protocol === 'hy2' ? 'UDP' : $t('xray.port')" prop="port"><el-input-number v-model="editor.port" :controls="false" :min="1" :max="65535" class="full-width" /></el-form-item></el-col></el-row>
         <div class="form-section-title">{{ $t("xray.authenticationFields") }}</div>
         <template v-if="editor.protocol === 'vless'">
           <el-form-item :label="$t('xray.uuid')" prop="uuid"><el-input v-model="editor.uuid" type="password" show-password :placeholder="editor.uuidSet ? $t('xray.uuidUnchanged') : $t('xray.uuidRequired')" autocomplete="new-password" /></el-form-item>
@@ -103,15 +107,23 @@
           <el-form-item :label="$t('xray.caMode')"><el-radio-group v-model="editor.useCustomCa"><el-radio :label="false">{{ $t("xray.systemCa") }}</el-radio><el-radio :label="true">{{ $t("xray.customCa") }}</el-radio></el-radio-group><div class="field-help">{{ $t("xray.caHelp") }}</div></el-form-item>
         </template>
         <template v-else>
-          <el-form-item :label="$t('xray.username')"><el-input v-model="editor.username" autocomplete="off" /></el-form-item>
-          <el-form-item :label="$t('xray.password')"><el-input v-model="editor.password" type="password" show-password :placeholder="editor.passwordSet ? $t('xray.passwordUnchanged') : ''" autocomplete="new-password" /></el-form-item>
+          <el-form-item :label="$t(editor.protocol === 'hy2' ? 'xray.hy2.identity' : 'xray.username')"><el-input v-model="editor.username" autocomplete="off" /></el-form-item>
+          <el-form-item :label="$t(editor.protocol === 'hy2' ? 'xray.hy2.key' : 'xray.password')"><el-input v-model="editor.password" type="password" show-password :placeholder="editor.passwordSet ? $t('xray.passwordUnchanged') : ''" autocomplete="new-password" /></el-form-item>
+        </template>
+        <template v-if="editor.protocol === 'hy2'">
+          <el-form-item :label="$t('xray.sni')" prop="tlsSni"><el-input v-model="editor.tlsSni" /></el-form-item>
+          <el-form-item :label="$t('xray.hy2.ca')"><el-input v-model="editor.hy2Ca" type="textarea" :rows="4" :maxlength="32768"
+            :placeholder="editor.hy2CaSet ? $t('xray.hy2.caUnchanged') : '-----BEGIN CERTIFICATE-----'" /></el-form-item>
+          <el-form-item :label="$t('xray.hy2.tcpEcho')"><el-input v-model="editor.probeTcp" placeholder="192.0.2.10:18080" /></el-form-item>
+          <el-form-item :label="$t('xray.hy2.udpEcho')"><el-input v-model="editor.probeUdp" placeholder="192.0.2.10:18081" />
+            <div class="field-help">{{ $t("xray.hy2.echoHelp") }}</div></el-form-item>
         </template>
         <div class="form-section-title">{{ $t("xray.routingFields") }}</div>
         <el-form-item v-if="editor.protocol !== 'socks5'" :label="$t('xray.localSocksPort')" prop="socksPort"><el-input-number v-model="editor.socksPort" :controls="false" :min="1024" :max="65535" class="full-width" /><div class="field-help">{{ $t("xray.socksHelp") }}</div></el-form-item>
         <el-alert v-else :title="$t('xray.nativeSocksHelp')" type="info" :closable="false" show-icon />
         <el-form-item :label="$t('xray.enabled')"><el-switch v-model="editor.enabled" /></el-form-item>
       </el-form>
-      <template #footer><el-button :disabled="loading" @click="editorVisible = false">{{ $t("common.cancel") }}</el-button><el-button type="primary" :loading="loading" :disabled="loading || installLocked || (editor.protocol !== 'socks5' && !adapterAvailable)" @click="saveEditor">{{ $t("common.save") }}</el-button></template>
+      <template #footer><el-button :disabled="loading" @click="editorVisible = false">{{ $t("common.cancel") }}</el-button><el-button type="primary" :loading="loading" :disabled="loading || installLocked || (needsXrayRuntime(editor.protocol) && !adapterAvailable)" @click="saveEditor">{{ $t("common.save") }}</el-button></template>
     </el-dialog>
 
   </div>
@@ -124,7 +136,7 @@ import { useI18n } from "vue-i18n";
 import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, restartXrayApi, saveXrayDraftApi, startXrayApi, stopXrayApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
 import type { XrayOutbound, XraySettings, XrayStatus, XrayTestResult } from "@/api/xray/types";
 import RouteIcon from "@/components/RouteIcon.vue";
-import { validateOutboundEditor } from "./outbound-form";
+import { needsXrayRuntime, validateOutboundEditor } from "./outbound-form";
 import { failedTestResult, relativeTestTime, visibleExitIp } from "./test-result";
 
 const props = defineProps<{ installLocked: boolean; installFailed: boolean }>();
@@ -140,7 +152,7 @@ const editorRef = ref<FormInstance>();
 const settings = reactive<XraySettings>({ version: "", outbounds: [] });
 const status = reactive<XrayStatus>({ installedVersions: [], versionInstalled: false, serviceInstalled: false, runtimeReady: false, runtimeState: "not_installed", running: false, configValid: false, pendingChanges: false, ca: { exists: false, valid: false } });
 const adapterAvailable = computed(() => status.serviceInstalled && status.installedVersions.includes(settings.version));
-const emptyOutbound = (): XrayOutbound => ({ id: "", name: "", protocol: adapterAvailable.value ? "vless" : "socks5", enabled: true, address: "", port: 443, uuid: "", uuidSet: false, username: "", password: "", passwordSet: false, tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "", useCustomCa: false, socksListen: "127.0.0.1", socksPort: 10808, outboundTag: "" });
+const emptyOutbound = (): XrayOutbound => ({ id: "", name: "", protocol: adapterAvailable.value ? "vless" : "socks5", enabled: true, address: "", port: 443, uuid: "", uuidSet: false, username: "", password: "", passwordSet: false, tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "", useCustomCa: false, socksListen: "127.0.0.1", socksPort: 10808, outboundTag: "", hy2Ca: "", hy2CaSet: false, probeTcp: "", probeUdp: "" });
 const editor = reactive<XrayOutbound>(emptyOutbound());
 const tests = reactive<Record<string, { tcp?: XrayTestResult; udp?: XrayTestResult }>>({});
 const testing = reactive<Record<string, boolean>>({});
@@ -150,6 +162,7 @@ let testClockTimer: number | undefined;
 const nodeSummary = computed(() => [
   { label: t("xray.totalNodes"), value: settings.outbounds.length },
   { label: "VLESS", value: settings.outbounds.filter(item => item.protocol === "vless").length },
+  { label: "HY2", value: settings.outbounds.filter(item => item.protocol === "hy2").length },
   { label: "HTTP", value: settings.outbounds.filter(item => item.protocol === "http").length },
   { label: "SOCKS5", value: settings.outbounds.filter(item => item.protocol === "socks5").length },
 ]);
@@ -161,13 +174,15 @@ const runtimeStateLabel = computed(() => {
   return status.running ? t("xray.runningState") : t("xray.stoppedState");
 });
 const rules: FormRules = { name: [{ required: true, message: t("xray.validation.nameRequired"), trigger: "blur" }], address: [{ required: true, message: t("xray.validation.addressRequired"), trigger: "blur" }], port: [{ required: true, message: t("xray.validation.portRequired"), trigger: "blur" }], tlsSni: [{ required: true, message: t("xray.validation.sniRequired"), trigger: "blur" }], socksPort: [{ required: true, message: t("xray.validation.socksPortRequired"), trigger: "blur" }] };
+const validationLabel = (reason: string) => t(reason.startsWith("hy2") ? `xray.hy2.${reason}` : `xray.validation.${reason}`);
 const yesNo = (value: boolean) => value ? t("common.yes") : t("common.no");
 const load = async () => { loading.value = true; try { const [{ data: draft }, { data: current }] = await Promise.all([getXraySettingsApi(), getXrayStatusApi()]); Object.assign(settings, draft, { outbounds: draft.outbounds.map(item => ({ ...item, uuid: "" })) }); Object.assign(status, current); dirty.value = false; } finally { loading.value = false; } };
 const refreshStatus = async () => { if (props.installLocked) return; const { data } = await getXrayStatusApi(); Object.assign(status, data); };
 const openCreate = () => { editingId.value = ""; Object.assign(editor, emptyOutbound(), { socksPort: nextPort() }); editorVisible.value = true; };
-const openEdit = (outbound: XrayOutbound) => { editingId.value = outbound.id; Object.assign(editor, JSON.parse(JSON.stringify(outbound)), { uuid: "", password: "" }); editorVisible.value = true; };
+const openEdit = (outbound: XrayOutbound) => { editingId.value = outbound.id; Object.assign(editor, emptyOutbound(), JSON.parse(JSON.stringify(outbound)), { uuid: "", password: "", hy2Ca: "" }); editorVisible.value = true; };
+const clearEditorCredentials = () => Object.assign(editor, { uuid: "", password: "", hy2Ca: "" });
 const nextPort = () => { const used = new Set(settings.outbounds.map(item => item.socksPort)); let port = 10808; while (used.has(port)) port++; return port; };
-const saveEditor = async () => { if (props.installLocked || loading.value || (editor.protocol !== "socks5" && !adapterAvailable.value)) return; await editorRef.value?.validate(); if (props.installLocked) return; const validationError = validateOutboundEditor(editor, settings.outbounds, editingId.value); if (validationError) { ElMessage.error(t(`xray.validation.${validationError}`)); return; } const copy = JSON.parse(JSON.stringify(editor)) as XrayOutbound; copy.name = copy.name.trim(); copy.address = copy.address.trim(); const index = settings.outbounds.findIndex(item => item.id === editingId.value); const previous = index >= 0 ? JSON.parse(JSON.stringify(settings.outbounds[index])) as XrayOutbound : undefined; if (index >= 0) settings.outbounds.splice(index, 1, copy); else settings.outbounds.push(copy); dirty.value = true; try { await saveAndApply(); editorVisible.value = false; } catch (error) { if (index >= 0 && previous) settings.outbounds.splice(index, 1, previous); else settings.outbounds.pop(); throw error; } };
+const saveEditor = async () => { if (props.installLocked || loading.value || (needsXrayRuntime(editor.protocol) && !adapterAvailable.value)) return; await editorRef.value?.validate(); if (props.installLocked) return; const validationError = validateOutboundEditor(editor, settings.outbounds, editingId.value); if (validationError) { ElMessage.error(validationLabel(validationError)); return; } const copy = JSON.parse(JSON.stringify(editor)) as XrayOutbound; copy.name = copy.name.trim(); copy.address = copy.address.trim(); const index = settings.outbounds.findIndex(item => item.id === editingId.value); const previous = index >= 0 ? JSON.parse(JSON.stringify(settings.outbounds[index])) as XrayOutbound : undefined; if (index >= 0) settings.outbounds.splice(index, 1, copy); else settings.outbounds.push(copy); dirty.value = true; try { await saveAndApply(); editorVisible.value = false; } catch (error) { if (index >= 0 && previous) settings.outbounds.splice(index, 1, previous); else settings.outbounds.pop(); throw error; } };
 const removeOutbound = async (outbound: XrayOutbound) => { await ElMessageBox.confirm(t("xray.deleteConfirm", { name: outbound.name }), t("common.confirm")); if (props.installLocked || loading.value) return; const index = settings.outbounds.findIndex(item => item.id === outbound.id); if (index < 0) return; const before = settings.outbounds.map(item => ({ ...item })); settings.outbounds.splice(index, 1); dirty.value = true; try { await saveAndApply(); } catch (error) { try { await saveXrayDraftApi({ ...settings, outbounds: before }); await load(); } catch { await load(); } throw error; } };
 const saveAndApply = async () => { loading.value = true; try { await saveXrayDraftApi(settings); await applyXrayApi(); dirty.value = false; ElMessage.success(t("xray.applied")); await load(); } catch (error) { dirty.value = true; await refreshStatus(); throw error; } finally { loading.value = false; } };
 const runAction = async (action: "start" | "stop" | "restart") => { if (action === "stop") await ElMessageBox.confirm(t("xray.stopConfirm"), t("common.confirm")); if (props.installLocked || loading.value) return; loading.value = true; try { if (action === "start") await startXrayApi(); else if (action === "stop") await stopXrayApi(); else await restartXrayApi(); ElMessage.success(t("common.success")); await refreshStatus(); } finally { loading.value = false; } };
@@ -184,6 +199,7 @@ const testOutbound = async (outbound: XrayOutbound) => {
       udp: udp.status === "fulfilled" ? udp.value.data : failedTestResult("udp", udp.reason),
     };
     testClock.value = Date.now();
+    if (outbound.protocol === "hy2") await refreshHY2States();
   } finally {
     testing[outbound.id] = false;
   }
@@ -196,7 +212,7 @@ const protocolTestSummary = (id: string, protocol: "tcp" | "udp") => {
   const result = tests[id]?.[protocol];
   if (!result) return t("xray.notTested");
   if (!result.supported) return `${t("xray.unsupported")} · ${relativeTimeLabel(result.testedAt)}`;
-  if (!result.remoteConnectivity) return `${t("xray.failed")} · ${result.error || "-"} · ${relativeTimeLabel(result.testedAt)}`;
+  if (!result.remoteConnectivity) return `${t("xray.failed")} · ${adapterStateLabel(result.error)} · ${relativeTimeLabel(result.testedAt)}`;
   const parts = [t("xray.success"), `${result.latencyMs} ms`, relativeTimeLabel(result.testedAt)];
   const exitIp = visibleExitIp(result);
   if (exitIp) parts.push(`${t("xray.exitIp")} ${exitIp}`);
@@ -209,13 +225,39 @@ const testClass = (id: string, protocol: "tcp" | "udp") => {
   return result.remoteConnectivity ? "test-result success-text" : "test-result danger-text";
 };
 const formatTestTime = (value?: number) => value ? new Date(value).toLocaleString() : "-";
-const protocolLabel = (protocol: XrayOutbound["protocol"]) => protocol === "vless" ? "VLESS" : protocol === "http" ? "HTTP CONNECT" : "SOCKS5";
+const protocolLabel = (protocol: XrayOutbound["protocol"]) => ({ vless: "VLESS", http: "HTTP CONNECT", socks5: "SOCKS5", hy2: "HY2" })[protocol];
+const { te } = useI18n();
+const adapterStateLabel = (state?: string) => {
+  const key = `xray.hy2.states.${state}`;
+  return state && te(key) ? t(key) : state || "-";
+};
+let refreshingHY2 = false;
+const refreshHY2States = async () => {
+  if (refreshingHY2 || loading.value || props.installLocked || document.hidden ||
+      !settings.outbounds.some(node => node.protocol === "hy2" && node.enabled)) return;
+  refreshingHY2 = true;
+  try {
+    const { data } = await getXraySettingsApi();
+    for (const node of settings.outbounds) {
+      const latest = data.outbounds.find(item => item.id === node.id);
+      if (latest && node.protocol === "hy2") {
+        node.adapterState = latest.adapterState;
+        node.probeReady = latest.probeReady;
+      }
+    }
+  } finally {
+    refreshingHY2 = false;
+  }
+};
 const uploadCA = async (file: UploadFile) => { if (props.installLocked || loading.value || !file.raw) return; const data = new FormData(); data.append("file", file.raw); loading.value = true; try { await uploadXrayCAApi(data); ElMessage.success(t("xray.caUploaded")); await refreshStatus(); } finally { loading.value = false; } };
 watch(() => props.installLocked, locked => {
   if (!locked) void load().catch(() => {});
 }, { immediate: true });
 onMounted(() => {
-  testClockTimer = window.setInterval(() => { testClock.value = Date.now(); }, 30_000);
+  testClockTimer = window.setInterval(() => {
+    testClock.value = Date.now();
+    void refreshHY2States().catch(() => {});
+  }, 5_000);
 });
 onUnmounted(() => {
   if (testClockTimer) window.clearInterval(testClockTimer);
@@ -223,7 +265,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.node-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.node-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .summary-tile { display: grid; gap: 7px; padding: 14px 16px; }
 .summary-value { font-size: 25px; font-weight: 740; font-variant-numeric: tabular-nums; }
 .section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
