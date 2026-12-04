@@ -66,7 +66,7 @@ func accountOutboundOptions(active, draft bo.XraySettings, config bo.Hysteria2Se
 			continue
 		}
 		seen[key] = true
-		item := vo.AccountOutboundOption{Name: node.Name, Type: "socks5", Source: "managed"}
+		item := vo.AccountOutboundOption{Name: node.Name, Type: node.Protocol, Source: "managed"}
 		if node.Enabled {
 			if node.Protocol == "hy2" {
 				adapter := hy2Adapters.lookup(node)

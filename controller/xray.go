@@ -22,8 +22,9 @@ func GetXraySettings(c *gin.Context) {
 
 func SaveXrayDraft(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
-	input, err := validateField(c, dto.XraySettingsDto{})
-	if err != nil {
+	var input dto.XraySettingsDto
+	if err := c.ShouldBindJSON(&input); err != nil || validate.Struct(input) != nil {
+		vo.Fail("invalid outbound settings", c)
 		return
 	}
 	settings := bo.XraySettings{
@@ -39,6 +40,8 @@ func SaveXrayDraft(c *gin.Context) {
 			SOCKSListen: strings.TrimSpace(valueOrEmpty(item.SOCKSListen)), SOCKSPort: uint16OrZero(item.SOCKSPort),
 			OutboundTag: strings.TrimSpace(valueOrEmpty(item.OutboundTag)),
 			HY2CA:       strings.TrimSpace(valueOrEmpty(item.HY2CA)),
+			CAMode:      valueOrEmpty(item.CAMode),
+			CAPEM:       valueOrEmpty(item.CAPEM),
 			ProbeTCP:    strings.TrimSpace(valueOrEmpty(item.ProbeTCP)),
 			ProbeUDP:    strings.TrimSpace(valueOrEmpty(item.ProbeUDP)),
 		}
@@ -47,7 +50,7 @@ func SaveXrayDraft(c *gin.Context) {
 		}
 		settings.Outbounds = append(settings.Outbounds, outbound)
 	}
-	if err = service.SaveXrayDraft(settings); err != nil {
+	if err := service.SaveXrayDraft(settings); err != nil {
 		vo.Fail(err.Error(), c)
 		return
 	}
@@ -105,6 +108,7 @@ func XrayInstallStatus(c *gin.Context) {
 }
 
 func UploadXrayCA(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, (2<<20)+(32<<10))
 	file, _, err := c.Request.FormFile("file")
 	if err != nil {
 		vo.Fail("CA certificate file is required", c)
@@ -121,6 +125,23 @@ func UploadXrayCA(c *gin.Context) {
 		return
 	}
 	status, err := service.SaveXrayCA(data)
+	if err != nil {
+		vo.Fail(err.Error(), c)
+		return
+	}
+	vo.Success(status, c)
+}
+
+func ImportXrayCA(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
+	var input struct {
+		Path string `json:"path"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		vo.Fail("shared CA path is required", c)
+		return
+	}
+	status, err := service.ImportXrayCA(input.Path)
 	if err != nil {
 		vo.Fail(err.Error(), c)
 		return

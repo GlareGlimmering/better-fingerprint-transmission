@@ -2,7 +2,7 @@ package dto
 
 type XraySettingsDto struct {
 	Version   *string                   `json:"version" validate:"required"`
-	Outbounds *[]XrayManagedOutboundDto `json:"outbounds" validate:"required"`
+	Outbounds *[]XrayManagedOutboundDto `json:"outbounds" validate:"required,dive"`
 }
 
 type XrayManagedOutboundDto struct {
@@ -22,6 +22,8 @@ type XrayManagedOutboundDto struct {
 	SOCKSPort   *uint16 `json:"socksPort" validate:"omitempty"`
 	OutboundTag *string `json:"outboundTag" validate:"omitempty,max=128"`
 	HY2CA       *string `json:"hy2Ca" validate:"omitempty,max=32768"`
+	CAMode      *string `json:"caMode" validate:"omitempty,oneof=shared custom"`
+	CAPEM       *string `json:"caPem" validate:"omitempty,max=65536"`
 	ProbeTCP    *string `json:"probeTcp" validate:"omitempty,max=64"`
 	ProbeUDP    *string `json:"probeUdp" validate:"omitempty,max=64"`
 }

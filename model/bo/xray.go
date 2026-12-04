@@ -33,6 +33,8 @@ type XrayManagedOutbound struct {
 	SOCKSPort   uint16 `json:"socksPort"`
 	OutboundTag string `json:"outboundTag"`
 	HY2CA       string `json:"hy2Ca,omitempty"`
+	CAMode      string `json:"caMode,omitempty"`
+	CAPEM       string `json:"caPem,omitempty"`
 	ProbeTCP    string `json:"probeTcp,omitempty"`
 	ProbeUDP    string `json:"probeUdp,omitempty"`
 	LocalSecret string `json:"localSecret,omitempty"`
@@ -110,8 +112,9 @@ type XrayTLSSettings struct {
 }
 
 type XrayCertificate struct {
-	CertificateFile string `json:"certificateFile"`
-	Usage           string `json:"usage"`
+	CertificateFile string   `json:"certificateFile,omitempty"`
+	Certificate     []string `json:"certificate,omitempty"`
+	Usage           string   `json:"usage"`
 }
 
 type XrayRouting struct {

@@ -85,6 +85,7 @@ func TestHY2OutboundConfigAndBindingGate(t *testing.T) {
 		t.Fatal("unapplied HY2 draft was selectable")
 	}
 	storeNodeTestSettings(t, constant.XrayActiveConfig, settings)
+	normalizeOutboundTrust(&node)
 	adapter := &hy2Adapter{node: node, state: "listening", tcp: time.Now()}
 	hy2Adapters.nodes[node.ID] = adapter
 	t.Cleanup(func() { delete(hy2Adapters.nodes, node.ID) })
@@ -138,6 +139,13 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 		})
 	}
 	id, _ := setupSubscriptionTestDatabase(t)
+	oldPaths := managedXrayPaths
+	managedXrayPaths = testXrayPaths(t.TempDir())
+	t.Cleanup(func() { managedXrayPaths = oldPaths })
+	if _, err := SaveXrayCA([]byte(ca)); err != nil {
+		t.Fatal(err)
+	}
+	node.CAMode, node.HY2CA = "shared", ""
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)

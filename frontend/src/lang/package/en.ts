@@ -21,6 +21,21 @@ export default {
     xrayOutbound: "Outbound Nodes",
   },
   xray: {
+    trust: {
+      shared: "Shared CA",
+      serverPath: "Public certificate path on Relay",
+      import: "Import",
+      notSet: "Add a shared CA or select a custom certificate for this node.",
+      pathHelp: "Import copies the current PEM from the Relay host. Import it again after the source certificate renews. Replacing the shared CA may reconnect affected routes.",
+      relayCredential: "Relay credential",
+      keepCredential: "Leave blank to keep the credential for {name}",
+      credentialHelp: "Enter the Exit-issued credential as username:key.",
+      echoHelp: "Use two endpoints you control that echo back the bytes they receive. Relay sends TCP and UDP probes through this node to verify both paths before allowing a new account binding. These are test destinations reached from Exit.",
+      kept: "The current custom CA will be kept.",
+      customRequired: "Select a custom certificate file.",
+      fileSize: "Select a PEM certificate file of at most 64 KiB.",
+      readFailed: "Could not read the certificate file.",
+    },
     hy2: {
       protocol: "Connects to BFT Exit through a dedicated HY2 client with TLS certificate and name verification.",
       identity: "Relay identity",

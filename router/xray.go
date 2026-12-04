@@ -16,6 +16,7 @@ func initXrayRouter(api *gin.RouterGroup) {
 		xray.POST("/installJob", controller.BeginXrayInstall)
 		xray.GET("/installJob", controller.XrayInstallStatus)
 		xray.POST("/ca", controller.UploadXrayCA)
+		xray.POST("/ca/import", controller.ImportXrayCA)
 		xray.GET("/status", controller.GetXrayStatus)
 		xray.POST("/start", controller.StartXray)
 		xray.POST("/stop", controller.StopXray)

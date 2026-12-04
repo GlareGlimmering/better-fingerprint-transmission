@@ -63,12 +63,6 @@ func validateHY2Outbound(node bo.XrayManagedOutbound) error {
 	if !validDomain(node.TLSSNI) {
 		return errors.New("HY2 requires a DNS certificate name")
 	}
-	if len(node.HY2CA) > 32768 {
-		return errors.New("HY2 private CA bundle is too large")
-	}
-	if _, err := validateCA([]byte(node.HY2CA)); err != nil {
-		return errors.New("HY2 requires a valid PEM CA certificate")
-	}
 	for _, target := range []string{node.ProbeTCP, node.ProbeUDP} {
 		addr, err := netip.ParseAddrPort(target)
 		if err != nil || addr.Port() == 0 || addr.Addr().Zone() != "" || addr.Addr().IsMulticast() || addr.Addr().IsUnspecified() {
@@ -114,6 +108,10 @@ func StopHY2Adapters() {
 }
 
 func (set *hy2AdapterSet) reconcile(settings bo.XraySettings) {
+	set.reconcileTrust(settings, false)
+}
+
+func (set *hy2AdapterSet) reconcileTrust(settings bo.XraySettings, sharedChanged bool) {
 	set.mu.Lock()
 	defer set.mu.Unlock()
 	wanted := map[string]bo.XrayManagedOutbound{}
@@ -123,12 +121,12 @@ func (set *hy2AdapterSet) reconcile(settings bo.XraySettings) {
 		}
 	}
 	for id, existing := range set.nodes {
-		if existing.node != wanted[id] {
+		if existing.node != wanted[id] || (sharedChanged && existing.node.CAMode == "shared") {
 			existing.cancel()
 		}
 	}
 	for id, existing := range set.nodes {
-		if existing.node != wanted[id] {
+		if existing.node != wanted[id] || (sharedChanged && existing.node.CAMode == "shared") {
 			<-existing.done
 			delete(set.nodes, id)
 		}
@@ -200,7 +198,11 @@ func (a *hy2Adapter) run(parent context.Context, binary string) string {
 	}
 	defer os.RemoveAll(dir)
 	caPath, path := filepath.Join(dir, "ca.pem"), filepath.Join(dir, "client.yaml")
-	if err := os.WriteFile(caPath, []byte(a.node.HY2CA), 0600); err != nil {
+	cert, err := hy2OutboundTrust(a.node)
+	if err != nil {
+		return "tls_failed"
+	}
+	if err := os.WriteFile(caPath, cert, 0600); err != nil {
 		return "local_error"
 	}
 	data, err := hy2ClientYAML(a.node, caPath)
@@ -455,6 +457,9 @@ func applyHY2OutboundDraft(previous, next bo.XraySettings) error {
 		hysteria2ConfigApplyMutex.Lock()
 		defer hysteria2ConfigApplyMutex.Unlock()
 		if err := validateXraySettings(next, false); err != nil {
+			return err
+		}
+		if err := validateSharedOutboundTrust(next); err != nil {
 			return err
 		}
 		if err := validateXrayOutboundReferences(previous, next); err != nil {

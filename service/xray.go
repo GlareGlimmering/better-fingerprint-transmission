@@ -7,11 +7,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
@@ -141,12 +139,24 @@ func SaveXrayDraft(input bo.XraySettings) error {
 		}
 		node := &input.Outbounds[index]
 		old := currentByID[node.ID]
+		if node.Protocol == "vless" || node.Protocol == "hy2" {
+			if node.CAMode == "" && (old.ID == "" || old.Protocol != "vless" || old.CAMode != "") {
+				return errors.New("select a shared or custom certificate for the outbound")
+			}
+			if node.CAMode == "custom" && node.CAPEM == "" && old.CAMode == "custom" {
+				node.CAPEM = old.CAPEM
+			}
+			if node.CAMode == "custom" {
+				clean, _, err := parseOutboundTrust([]byte(node.CAPEM))
+				if err != nil {
+					return err
+				}
+				node.CAPEM = string(clean)
+			}
+		}
 		if node.Protocol == "hy2" {
 			if old.ID != "" && old.Protocol != "hy2" {
 				return errors.New("create a separate node to change the outbound protocol to HY2")
-			}
-			if node.HY2CA == "" {
-				node.HY2CA = old.HY2CA
 			}
 			node.LocalSecret = old.LocalSecret
 			if node.LocalSecret == "" {
@@ -157,7 +167,7 @@ func SaveXrayDraft(input bo.XraySettings) error {
 			if old.Protocol == "hy2" {
 				return errors.New("create a separate node to change the outbound protocol from HY2")
 			}
-			node.HY2CA, node.ProbeTCP, node.ProbeUDP, node.LocalSecret = "", "", "", ""
+			node.ProbeTCP, node.ProbeUDP, node.LocalSecret = "", "", ""
 		}
 		if existing, ok := currentByID[input.Outbounds[index].ID]; ok && existing.OutboundTag != "" {
 			input.Outbounds[index].OutboundTag = existing.OutboundTag
@@ -211,9 +221,10 @@ func maskedXraySettings(settings bo.XraySettings) vo.XraySettingsVo {
 			TCPSupported: true, UDPSupported: outbound.Protocol != "http",
 			Network: outbound.Network, TLSSNI: outbound.TLSSNI, UseCustomCA: outbound.UseCustomCA,
 			SOCKSListen: outbound.SOCKSListen, SOCKSPort: outbound.SOCKSPort, OutboundTag: outbound.OutboundTag,
+			CAMode: outbound.CAMode, CASet: outbound.CAPEM != "",
 		}
 		if outbound.Protocol == "hy2" {
-			item.HY2CASet, item.ProbeTCP, item.ProbeUDP = outbound.HY2CA != "", outbound.ProbeTCP, outbound.ProbeUDP
+			item.HY2CASet, item.ProbeTCP, item.ProbeUDP = item.CASet, outbound.ProbeTCP, outbound.ProbeUDP
 			item.AdapterState = "not_applied"
 			if adapter := hy2Adapters.lookup(outbound); adapter != nil {
 				item.AdapterState, item.ProbeReady = adapter.status()
@@ -261,6 +272,9 @@ func validateXraySettings(settings bo.XraySettings, requireInstalled bool) error
 		validAddress := validHost(outbound.Address) || (outbound.Protocol == "hy2" && net.ParseIP(outbound.Address) != nil)
 		if !validAddress || outbound.Port == 0 {
 			return fmt.Errorf("outbound %q has an invalid proxy server", outbound.Name)
+		}
+		if err := validateOutboundTrustChoice(outbound); err != nil {
+			return fmt.Errorf("outbound %q: %w", outbound.Name, err)
 		}
 		switch outbound.Protocol {
 		case "hy2":
@@ -344,6 +358,7 @@ func normalizeXraySettings(settings bo.XraySettings) bo.XraySettings {
 		if outbound.SOCKSListen == "" {
 			outbound.SOCKSListen = constant.XraySOCKSListen
 		}
+		normalizeOutboundTrust(outbound)
 	}
 	settings.Name, settings.Address, settings.Port, settings.UUID, settings.TLSSNI, settings.UseCustomCA = "", "", 0, "", "", false
 	return settings
@@ -498,9 +513,12 @@ func GenerateXrayConfig(settings bo.XraySettings) ([]byte, error) {
 			Settings: bo.XrayInboundSettings{Auth: "noauth", UDP: outbound.Protocol == "vless", IP: outbound.SOCKSListen},
 		})
 		if outbound.Protocol == "vless" {
-			tlsSettings := bo.XrayTLSSettings{ServerName: outbound.TLSSNI, AllowInsecure: false, DisableSystemRoot: outbound.UseCustomCA}
-			if outbound.UseCustomCA {
-				tlsSettings.Certificates = []bo.XrayCertificate{{CertificateFile: constant.XrayCAPath, Usage: "verify"}}
+			tlsSettings := bo.XrayTLSSettings{ServerName: outbound.TLSSNI, DisableSystemRoot: outbound.CAMode != ""}
+			switch outbound.CAMode {
+			case "shared":
+				tlsSettings.Certificates = []bo.XrayCertificate{{CertificateFile: managedXrayPaths.ca, Usage: "verify"}}
+			case "custom":
+				tlsSettings.Certificates = []bo.XrayCertificate{{Certificate: strings.Split(strings.TrimSpace(outbound.CAPEM), "\n"), Usage: "verify"}}
 			}
 			config.Outbounds = append(config.Outbounds, bo.XrayOutbound{
 				Tag: outbound.OutboundTag, Protocol: "vless",
@@ -536,12 +554,8 @@ func validateXraySnapshot(settings bo.XraySettings) (vo.XrayValidationVo, []byte
 	if err := validateXraySettings(settings, true); err != nil {
 		return vo.XrayValidationVo{}, nil, err
 	}
-	needsCustomCA := false
-	for _, outbound := range settings.Outbounds {
-		needsCustomCA = needsCustomCA || (outbound.Enabled && outbound.Protocol == "vless" && outbound.UseCustomCA)
-	}
-	if caStatus := XrayCAStatus(); needsCustomCA && !caStatus.Valid {
-		return vo.XrayValidationVo{}, nil, fmt.Errorf("custom CA is invalid: %s", caStatus.Error)
+	if err := validateSharedOutboundTrust(settings); err != nil {
+		return vo.XrayValidationVo{}, nil, err
 	}
 	data, err := GenerateXrayConfig(settings)
 	if err != nil {
@@ -566,74 +580,15 @@ func validateXraySnapshot(settings bo.XraySettings) (vo.XrayValidationVo, []byte
 }
 
 func XrayCAStatus() vo.XrayCAStatusVo {
-	data, err := os.ReadFile(managedXrayPaths.ca)
+	data, err := readPublicCertificate(managedXrayPaths.ca)
 	if err != nil {
 		return vo.XrayCAStatusVo{Exists: !os.IsNotExist(err), Error: err.Error()}
 	}
-	status, err := validateCA(data)
+	_, status, err := parseOutboundTrust(data)
 	if err != nil {
 		return vo.XrayCAStatusVo{Exists: true, Error: err.Error()}
 	}
 	return status
-}
-
-func SaveXrayCA(data []byte) (vo.XrayCAStatusVo, error) {
-	status, err := validateCA(data)
-	if err != nil {
-		return vo.XrayCAStatusVo{}, err
-	}
-	if err := ensureXrayServiceAccount(); err != nil {
-		return vo.XrayCAStatusVo{}, err
-	}
-	if err := ensureXrayDirectories(managedXrayPaths); err != nil {
-		return vo.XrayCAStatusVo{}, err
-	}
-	if err := atomicWriteFile(managedXrayPaths.ca, data, 0640); err != nil {
-		return vo.XrayCAStatusVo{}, err
-	}
-	if err := setXrayOwnership(managedXrayPaths.certDir); err != nil {
-		return vo.XrayCAStatusVo{}, err
-	}
-	return status, nil
-}
-
-func validateCA(data []byte) (vo.XrayCAStatusVo, error) {
-	rest := data
-	var first *x509.Certificate
-	count := 0
-	for len(rest) > 0 {
-		block, remaining := pem.Decode(rest)
-		if block == nil {
-			return vo.XrayCAStatusVo{}, errors.New("certificate must contain PEM data only")
-		}
-		rest = remaining
-		if block.Type != "CERTIFICATE" {
-			return vo.XrayCAStatusVo{}, fmt.Errorf("unsupported PEM block %s", block.Type)
-		}
-		cert, err := x509.ParseCertificate(block.Bytes)
-		if err != nil {
-			return vo.XrayCAStatusVo{}, fmt.Errorf("parse CA certificate: %w", err)
-		}
-		if !cert.BasicConstraintsValid || !cert.IsCA {
-			return vo.XrayCAStatusVo{}, errors.New("uploaded certificate is not a CA certificate")
-		}
-		now := time.Now()
-		if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
-			return vo.XrayCAStatusVo{}, errors.New("CA certificate is not currently valid")
-		}
-		if first == nil {
-			first = cert
-		}
-		count++
-	}
-	if count == 0 || first == nil {
-		return vo.XrayCAStatusVo{}, errors.New("no CA certificate found")
-	}
-	sum := sha256.Sum256(first.Raw)
-	return vo.XrayCAStatusVo{
-		Exists: true, Valid: true, Subject: first.Subject.String(),
-		Fingerprint: strings.ToUpper(hex.EncodeToString(sum[:])),
-	}, nil
 }
 
 func ApplyXrayDraft() error {

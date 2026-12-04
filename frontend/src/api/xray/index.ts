@@ -43,6 +43,9 @@ export const uploadXrayCAApi = (data: FormData): AxiosPromise<XrayCAStatus> =>
     data,
   });
 
+export const importXrayCAApi = (path: string): AxiosPromise<XrayCAStatus> =>
+  request({ url: "/xray/ca/import", method: "post", data: { path } });
+
 export const startXrayApi = (): AxiosPromise =>
   request({ url: "/xray/start", method: "post" });
 export const stopXrayApi = (): AxiosPromise =>

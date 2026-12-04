@@ -21,6 +21,21 @@ export default {
     xrayOutbound: "出站节点",
   },
   xray: {
+    trust: {
+      shared: "共享 CA",
+      serverPath: "中转机上的公共证书路径",
+      import: "导入",
+      notSet: "请先添加共享 CA，或为节点上传自定义证书。",
+      pathHelp: "导入会复制中转机上当前的 PEM 证书。源证书续期后请重新导入。更换共享 CA 可能让使用它的线路重新连接。",
+      relayCredential: "中转认证凭据",
+      keepCredential: "留空保留 {name} 的现有凭据",
+      credentialHelp: "请填写落地端分配的 username:key。",
+      echoHelp: "请使用由你控制、能原样返回所收数据的两个测试地址。中转会经此节点分别测试 TCP 和 UDP，两项通过后账号才可新绑定。这两个地址是落地端可访问的测试目标。",
+      kept: "保留当前自定义 CA。",
+      customRequired: "请选择自定义证书文件。",
+      fileSize: "请选择不超过 64 KiB 的 PEM 证书。",
+      readFailed: "无法读取证书文件。",
+    },
     hy2: {
       protocol: "通过独立 HY2 客户端连接 BFT Exit，保留 TLS 证书和名称校验。",
       identity: "中转认证身份",

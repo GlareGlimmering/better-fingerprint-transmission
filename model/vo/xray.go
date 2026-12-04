@@ -25,6 +25,8 @@ type XrayManagedOutboundVo struct {
 	SOCKSPort    uint16 `json:"socksPort"`
 	OutboundTag  string `json:"outboundTag"`
 	HY2CASet     bool   `json:"hy2CaSet,omitempty"`
+	CAMode       string `json:"caMode,omitempty"`
+	CASet        bool   `json:"caSet,omitempty"`
 	ProbeTCP     string `json:"probeTcp,omitempty"`
 	ProbeUDP     string `json:"probeUdp,omitempty"`
 	AdapterState string `json:"adapterState,omitempty"`

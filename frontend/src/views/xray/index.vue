@@ -87,7 +87,23 @@
       <div class="apply-time">{{ $t("xray.lastApplied") }}: {{ formatTestTime(status.lastAppliedAt) }}</div>
       <el-form label-position="top" class="advanced-form">
         <el-row :gutter="16">
-          <el-col :xs="24" :md="12"><el-form-item :label="$t('xray.caCertificate')"><el-upload :auto-upload="false" :show-file-list="false" accept=".crt,.pem" :disabled="loading || installLocked" :on-change="uploadCA"><el-button :disabled="loading || installLocked">{{ $t("xray.uploadCA") }}</el-button></el-upload><span class="detail">{{ status.ca.valid ? status.ca.subject : status.ca.error || $t("xray.systemCaAvailable") }}</span></el-form-item></el-col>
+          <el-col :xs="24" :md="12">
+            <el-form-item :label="$t('xray.trust.shared')">
+              <el-upload :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :disabled="loading || installLocked" :on-change="uploadCA">
+                <el-button :disabled="loading || installLocked">{{ $t("xray.uploadCA") }}</el-button>
+              </el-upload>
+              <div class="field-help">{{ status.ca.valid ? status.ca.subject : status.ca.exists ? status.ca.error : $t("xray.trust.notSet") }}</div>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :md="12">
+            <el-form-item :label="$t('xray.trust.serverPath')">
+              <el-input v-model="sharedCAPath" :disabled="loading || installLocked" placeholder="/etc/letsencrypt/live/exit.example/fullchain.pem"
+                @keydown.enter.prevent="importSharedCA">
+                <template #append><el-button :disabled="loading || installLocked || !sharedCAPath.trim()" @click="importSharedCA">{{ $t("xray.trust.import") }}</el-button></template>
+              </el-input>
+              <div class="field-help">{{ $t("xray.trust.pathHelp") }}</div>
+            </el-form-item>
+          </el-col>
         </el-row>
       </el-form>
     </el-card>
@@ -104,19 +120,38 @@
         <template v-if="editor.protocol === 'vless'">
           <el-form-item :label="$t('xray.uuid')" prop="uuid"><el-input v-model="editor.uuid" type="password" show-password :placeholder="editor.uuidSet ? $t('xray.uuidUnchanged') : $t('xray.uuidRequired')" autocomplete="new-password" /></el-form-item>
           <el-form-item :label="$t('xray.sni')" prop="tlsSni"><el-input v-model="editor.tlsSni" /><div class="field-help">{{ $t("xray.sniHelp") }}</div></el-form-item>
-          <el-form-item :label="$t('xray.caMode')"><el-radio-group v-model="editor.useCustomCa"><el-radio :label="false">{{ $t("xray.systemCa") }}</el-radio><el-radio :label="true">{{ $t("xray.customCa") }}</el-radio></el-radio-group><div class="field-help">{{ $t("xray.caHelp") }}</div></el-form-item>
+        </template>
+        <template v-else-if="editor.protocol === 'hy2'">
+          <el-form-item :label="$t('xray.trust.relayCredential')">
+            <el-input v-model="hy2Credential" type="password" show-password autocomplete="new-password"
+              :placeholder="editor.passwordSet ? $t('xray.trust.keepCredential', { name: editor.username }) : 'username:key'" />
+            <div class="field-help">{{ $t("xray.trust.credentialHelp") }}</div>
+          </el-form-item>
+          <el-form-item :label="$t('xray.sni')" prop="tlsSni"><el-input v-model="editor.tlsSni" /></el-form-item>
         </template>
         <template v-else>
-          <el-form-item :label="$t(editor.protocol === 'hy2' ? 'xray.hy2.identity' : 'xray.username')"><el-input v-model="editor.username" autocomplete="off" /></el-form-item>
-          <el-form-item :label="$t(editor.protocol === 'hy2' ? 'xray.hy2.key' : 'xray.password')"><el-input v-model="editor.password" type="password" show-password :placeholder="editor.passwordSet ? $t('xray.passwordUnchanged') : ''" autocomplete="new-password" /></el-form-item>
+          <el-form-item :label="$t('xray.username')"><el-input v-model="editor.username" autocomplete="off" /></el-form-item>
+          <el-form-item :label="$t('xray.password')"><el-input v-model="editor.password" type="password" show-password :placeholder="editor.passwordSet ? $t('xray.passwordUnchanged') : ''" autocomplete="new-password" /></el-form-item>
         </template>
+        <el-form-item v-if="editor.protocol === 'vless' || editor.protocol === 'hy2'" :label="$t('xray.caMode')">
+          <el-radio-group v-model="editor.caMode">
+            <el-radio label="shared">{{ $t("xray.trust.shared") }}</el-radio>
+            <el-radio label="custom">{{ $t("xray.customCa") }}</el-radio>
+          </el-radio-group>
+          <div v-if="editor.caMode === 'shared'" class="field-help">{{ status.ca.valid ? status.ca.subject : $t("xray.trust.notSet") }}</div>
+          <div v-else class="custom-certificate">
+            <el-upload :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :on-change="selectNodeCA">
+              <el-button>{{ $t("xray.uploadCA") }}</el-button>
+            </el-upload>
+            <span v-if="nodeCAFile" class="field-help">{{ nodeCAFile }}</span>
+            <span v-else-if="editor.caSet" class="field-help">{{ $t("xray.trust.kept") }}</span>
+          </div>
+          <div class="field-help">{{ $t("xray.caHelp") }}</div>
+        </el-form-item>
         <template v-if="editor.protocol === 'hy2'">
-          <el-form-item :label="$t('xray.sni')" prop="tlsSni"><el-input v-model="editor.tlsSni" /></el-form-item>
-          <el-form-item :label="$t('xray.hy2.ca')"><el-input v-model="editor.hy2Ca" type="textarea" :rows="4" :maxlength="32768"
-            :placeholder="editor.hy2CaSet ? $t('xray.hy2.caUnchanged') : '-----BEGIN CERTIFICATE-----'" /></el-form-item>
           <el-form-item :label="$t('xray.hy2.tcpEcho')"><el-input v-model="editor.probeTcp" placeholder="192.0.2.10:18080" /></el-form-item>
           <el-form-item :label="$t('xray.hy2.udpEcho')"><el-input v-model="editor.probeUdp" placeholder="192.0.2.10:18081" />
-            <div class="field-help">{{ $t("xray.hy2.echoHelp") }}</div></el-form-item>
+            <div class="field-help">{{ $t("xray.trust.echoHelp") }}</div></el-form-item>
         </template>
         <div class="form-section-title">{{ $t("xray.routingFields") }}</div>
         <el-form-item v-if="editor.protocol !== 'socks5'" :label="$t('xray.localSocksPort')" prop="socksPort"><el-input-number v-model="editor.socksPort" :controls="false" :min="1024" :max="65535" class="full-width" /><div class="field-help">{{ $t("xray.socksHelp") }}</div></el-form-item>
@@ -133,10 +168,10 @@
 import { useWindowSize } from "@vueuse/core";
 import { ElMessage, ElMessageBox, FormInstance, FormRules, UploadFile } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, restartXrayApi, saveXrayDraftApi, startXrayApi, stopXrayApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
+import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, importXrayCAApi, restartXrayApi, saveXrayDraftApi, startXrayApi, stopXrayApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
 import type { XrayOutbound, XraySettings, XrayStatus, XrayTestResult } from "@/api/xray/types";
 import RouteIcon from "@/components/RouteIcon.vue";
-import { needsXrayRuntime, validateOutboundEditor } from "./outbound-form";
+import { needsXrayRuntime, parseHY2Credentials, validateOutboundEditor } from "./outbound-form";
 import { failedTestResult, relativeTestTime, visibleExitIp } from "./test-result";
 
 const props = defineProps<{ installLocked: boolean; installFailed: boolean }>();
@@ -152,8 +187,12 @@ const editorRef = ref<FormInstance>();
 const settings = reactive<XraySettings>({ version: "", outbounds: [] });
 const status = reactive<XrayStatus>({ installedVersions: [], versionInstalled: false, serviceInstalled: false, runtimeReady: false, runtimeState: "not_installed", running: false, configValid: false, pendingChanges: false, ca: { exists: false, valid: false } });
 const adapterAvailable = computed(() => status.serviceInstalled && status.installedVersions.includes(settings.version));
-const emptyOutbound = (): XrayOutbound => ({ id: "", name: "", protocol: adapterAvailable.value ? "vless" : "socks5", enabled: true, address: "", port: 443, uuid: "", uuidSet: false, username: "", password: "", passwordSet: false, tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "", useCustomCa: false, socksListen: "127.0.0.1", socksPort: 10808, outboundTag: "", hy2Ca: "", hy2CaSet: false, probeTcp: "", probeUdp: "" });
+const emptyOutbound = (): XrayOutbound => ({ id: "", name: "", protocol: adapterAvailable.value ? "vless" : "socks5", enabled: true, address: "", port: 443, uuid: "", uuidSet: false, username: "", password: "", passwordSet: false, tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "", useCustomCa: false, socksListen: "127.0.0.1", socksPort: 10808, outboundTag: "", caMode: "shared", caPem: "", caSet: false, probeTcp: "", probeUdp: "" });
 const editor = reactive<XrayOutbound>(emptyOutbound());
+const hy2Credential = ref("");
+const nodeCAFile = ref("");
+const sharedCAPath = ref("");
+let nodeCAReadGeneration = 0;
 const tests = reactive<Record<string, { tcp?: XrayTestResult; udp?: XrayTestResult }>>({});
 const testing = reactive<Record<string, boolean>>({});
 const testsRunning = computed(() => Object.values(testing).some(Boolean));
@@ -174,15 +213,67 @@ const runtimeStateLabel = computed(() => {
   return status.running ? t("xray.runningState") : t("xray.stoppedState");
 });
 const rules: FormRules = { name: [{ required: true, message: t("xray.validation.nameRequired"), trigger: "blur" }], address: [{ required: true, message: t("xray.validation.addressRequired"), trigger: "blur" }], port: [{ required: true, message: t("xray.validation.portRequired"), trigger: "blur" }], tlsSni: [{ required: true, message: t("xray.validation.sniRequired"), trigger: "blur" }], socksPort: [{ required: true, message: t("xray.validation.socksPortRequired"), trigger: "blur" }] };
-const validationLabel = (reason: string) => t(reason.startsWith("hy2") ? `xray.hy2.${reason}` : `xray.validation.${reason}`);
+const validationLabel = (reason: string) => t(reason === "customCARequired" ? "xray.trust.customRequired" :
+  reason.startsWith("hy2") ? `xray.hy2.${reason}` : `xray.validation.${reason}`);
 const yesNo = (value: boolean) => value ? t("common.yes") : t("common.no");
 const load = async () => { loading.value = true; try { const [{ data: draft }, { data: current }] = await Promise.all([getXraySettingsApi(), getXrayStatusApi()]); Object.assign(settings, draft, { outbounds: draft.outbounds.map(item => ({ ...item, uuid: "" })) }); Object.assign(status, current); dirty.value = false; } finally { loading.value = false; } };
 const refreshStatus = async () => { if (props.installLocked) return; const { data } = await getXrayStatusApi(); Object.assign(status, data); };
-const openCreate = () => { editingId.value = ""; Object.assign(editor, emptyOutbound(), { socksPort: nextPort() }); editorVisible.value = true; };
-const openEdit = (outbound: XrayOutbound) => { editingId.value = outbound.id; Object.assign(editor, emptyOutbound(), JSON.parse(JSON.stringify(outbound)), { uuid: "", password: "", hy2Ca: "" }); editorVisible.value = true; };
-const clearEditorCredentials = () => Object.assign(editor, { uuid: "", password: "", hy2Ca: "" });
+const clearEditorCredentials = () => {
+  nodeCAReadGeneration++;
+  Object.assign(editor, { uuid: "", password: "", caPem: "" });
+  hy2Credential.value = "";
+  nodeCAFile.value = "";
+};
+const openCreate = () => {
+  clearEditorCredentials();
+  editingId.value = "";
+  Object.assign(editor, emptyOutbound(), { socksPort: nextPort() });
+  editorVisible.value = true;
+};
+const openEdit = (outbound: XrayOutbound) => {
+  clearEditorCredentials();
+  editingId.value = outbound.id;
+  Object.assign(editor, emptyOutbound(), outbound, { uuid: "", password: "", caPem: "", caMode: outbound.caMode || "shared" });
+  editorVisible.value = true;
+};
 const nextPort = () => { const used = new Set(settings.outbounds.map(item => item.socksPort)); let port = 10808; while (used.has(port)) port++; return port; };
-const saveEditor = async () => { if (props.installLocked || loading.value || (needsXrayRuntime(editor.protocol) && !adapterAvailable.value)) return; await editorRef.value?.validate(); if (props.installLocked) return; const validationError = validateOutboundEditor(editor, settings.outbounds, editingId.value); if (validationError) { ElMessage.error(validationLabel(validationError)); return; } const copy = JSON.parse(JSON.stringify(editor)) as XrayOutbound; copy.name = copy.name.trim(); copy.address = copy.address.trim(); const index = settings.outbounds.findIndex(item => item.id === editingId.value); const previous = index >= 0 ? JSON.parse(JSON.stringify(settings.outbounds[index])) as XrayOutbound : undefined; if (index >= 0) settings.outbounds.splice(index, 1, copy); else settings.outbounds.push(copy); dirty.value = true; try { await saveAndApply(); editorVisible.value = false; } catch (error) { if (index >= 0 && previous) settings.outbounds.splice(index, 1, previous); else settings.outbounds.pop(); throw error; } };
+const saveEditor = async () => {
+  if (props.installLocked || loading.value || (needsXrayRuntime(editor.protocol) && !adapterAvailable.value)) return;
+  await editorRef.value?.validate();
+  if (props.installLocked) return;
+  const copy = { ...editor, name: editor.name.trim(), address: editor.address.trim() };
+  if (copy.protocol === "hy2" && hy2Credential.value) {
+    const credentials = parseHY2Credentials(hy2Credential.value);
+    if (!credentials) {
+      ElMessage.error(t("xray.hy2.hy2CredentialsRequired"));
+      return;
+    }
+    Object.assign(copy, credentials);
+  }
+  if ((copy.protocol === "hy2" || copy.protocol === "vless") && copy.caMode === "shared" && !status.ca.valid) {
+    ElMessage.error(t("xray.trust.notSet"));
+    return;
+  }
+  if (copy.caMode !== "custom") delete copy.caPem;
+  const validationError = validateOutboundEditor(copy, settings.outbounds, editingId.value);
+  if (validationError) {
+    ElMessage.error(validationLabel(validationError));
+    return;
+  }
+  const index = settings.outbounds.findIndex(item => item.id === editingId.value);
+  const previous = index >= 0 ? settings.outbounds[index] : undefined;
+  if (index >= 0) settings.outbounds.splice(index, 1, copy);
+  else settings.outbounds.push(copy);
+  dirty.value = true;
+  try {
+    await saveAndApply();
+    editorVisible.value = false;
+  } catch (error) {
+    if (index >= 0 && previous) settings.outbounds.splice(index, 1, previous);
+    else settings.outbounds.pop();
+    throw error;
+  }
+};
 const removeOutbound = async (outbound: XrayOutbound) => { await ElMessageBox.confirm(t("xray.deleteConfirm", { name: outbound.name }), t("common.confirm")); if (props.installLocked || loading.value) return; const index = settings.outbounds.findIndex(item => item.id === outbound.id); if (index < 0) return; const before = settings.outbounds.map(item => ({ ...item })); settings.outbounds.splice(index, 1); dirty.value = true; try { await saveAndApply(); } catch (error) { try { await saveXrayDraftApi({ ...settings, outbounds: before }); await load(); } catch { await load(); } throw error; } };
 const saveAndApply = async () => { loading.value = true; try { await saveXrayDraftApi(settings); await applyXrayApi(); dirty.value = false; ElMessage.success(t("xray.applied")); await load(); } catch (error) { dirty.value = true; await refreshStatus(); throw error; } finally { loading.value = false; } };
 const runAction = async (action: "start" | "stop" | "restart") => { if (action === "stop") await ElMessageBox.confirm(t("xray.stopConfirm"), t("common.confirm")); if (props.installLocked || loading.value) return; loading.value = true; try { if (action === "start") await startXrayApi(); else if (action === "stop") await stopXrayApi(); else await restartXrayApi(); ElMessage.success(t("common.success")); await refreshStatus(); } finally { loading.value = false; } };
@@ -249,7 +340,49 @@ const refreshHY2States = async () => {
     refreshingHY2 = false;
   }
 };
-const uploadCA = async (file: UploadFile) => { if (props.installLocked || loading.value || !file.raw) return; const data = new FormData(); data.append("file", file.raw); loading.value = true; try { await uploadXrayCAApi(data); ElMessage.success(t("xray.caUploaded")); await refreshStatus(); } finally { loading.value = false; } };
+const uploadCA = async (file: UploadFile) => {
+  if (props.installLocked || loading.value || !file.raw) return;
+  const form = new FormData();
+  form.append("file", file.raw);
+  loading.value = true;
+  try {
+    const { data } = await uploadXrayCAApi(form);
+    status.ca = data;
+    ElMessage.success(t("xray.caUploaded"));
+  } finally {
+    loading.value = false;
+  }
+};
+const importSharedCA = async () => {
+  const path = sharedCAPath.value.trim();
+  if (!path || props.installLocked || loading.value) return;
+  loading.value = true;
+  try {
+    const { data } = await importXrayCAApi(path);
+    status.ca = data;
+    sharedCAPath.value = "";
+    ElMessage.success(t("xray.caUploaded"));
+  } finally {
+    loading.value = false;
+  }
+};
+const selectNodeCA = async (file: UploadFile) => {
+  if (props.installLocked || loading.value || !file.raw) return;
+  const generation = ++nodeCAReadGeneration;
+  if (file.size === undefined || file.size > 65536 || !file.size) {
+    ElMessage.error(t("xray.trust.fileSize"));
+    return;
+  }
+  try {
+    const pem = await file.raw.text();
+    if (generation === nodeCAReadGeneration && editorVisible.value) {
+      editor.caPem = pem;
+      nodeCAFile.value = file.name;
+    }
+  } catch {
+    ElMessage.error(t("xray.trust.readFailed"));
+  }
+};
 watch(() => props.installLocked, locked => {
   if (!locked) void load().catch(() => {});
 }, { immediate: true });
@@ -266,6 +399,7 @@ onUnmounted(() => {
 
 <style scoped>
 .node-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.custom-certificate { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
 .summary-tile { display: grid; gap: 7px; padding: 14px 16px; }
 .summary-value { font-size: 25px; font-weight: 740; font-variant-numeric: tabular-nums; }
 .section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

@@ -29,7 +29,7 @@ test("HY2 controls expose state-specific actions, confirmation and status refres
 });
 
 test("outbound editor remains open until apply succeeds and has responsive UI", () => {
-  assert.match(xray, /await saveAndApply\(\); editorVisible\.value = false/);
+  assert.match(xray, /await saveAndApply\(\);\s+editorVisible\.value = false/);
   assert.match(xray, /validateOutboundEditor/);
   assert.match(xray, /template #empty/);
   assert.match(xray, /:xs="24" :sm="16"/);

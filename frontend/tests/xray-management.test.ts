@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { needsXrayRuntime, validateOutboundEditor } from "../src/views/xray/outbound-form.ts";
+import { needsXrayRuntime, parseHY2Credentials, validateOutboundEditor } from "../src/views/xray/outbound-form.ts";
 
 import { relayEndpoint } from "../src/views/xray/relay-endpoint.ts";
 
@@ -30,15 +30,29 @@ test("HY2 requires relay credentials, CA and two echo endpoints without requirin
     uuid: "", uuidSet: false, username: "relay-a", password: "fixture", passwordSet: false,
     tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "exit.example",
     useCustomCa: false, socksListen: "127.0.0.1", socksPort: 11092, outboundTag: "",
-    hy2Ca: "PEM", probeTcp: "192.0.2.10:18080", probeUdp: "192.0.2.10:18081",
+    caMode: "custom", caPem: "PEM", probeTcp: "192.0.2.10:18080", probeUdp: "192.0.2.10:18081",
   } as const;
   assert.equal(needsXrayRuntime("hy2"), false);
   assert.equal(needsXrayRuntime("vless"), true);
   assert.equal(validateOutboundEditor(node, [], ""), undefined);
   assert.equal(validateOutboundEditor({ ...node, password: "" }, [], ""), "hy2CredentialsRequired");
-  assert.equal(validateOutboundEditor({ ...node, hy2Ca: "" }, [], ""), "hy2CARequired");
+  assert.equal(validateOutboundEditor({ ...node, caPem: "" }, [], ""), "customCARequired");
+  assert.equal(validateOutboundEditor({ ...node, caMode: "shared", caPem: "" }, [], ""), undefined);
+  assert.equal(validateOutboundEditor({ ...node, caSet: true, caPem: "" }, [], ""), undefined);
   assert.equal(validateOutboundEditor({ ...node, probeUdp: "" }, [], ""), "hy2ProbesRequired");
   assert.match(component, /label="HY2" value="hy2" \/>/);
+});
+
+test("HY2 credential is split once and the editor offers the same certificate choices as VLESS", () => {
+  assert.deepEqual(parseHY2Credentials("relay-a:key:with-colons"), { username: "relay-a", password: "key:with-colons" });
+  for (const invalid of ["relay", "relay:", ":key", "invalid user:key", "relay:key\n"]) {
+    assert.equal(parseHY2Credentials(invalid), undefined);
+  }
+  assert.match(component, /v-model="hy2Credential" type="password"/);
+  assert.match(component, /editor\.protocol === 'vless' \|\| editor\.protocol === 'hy2'/);
+  assert.match(component, /:on-change="selectNodeCA"/);
+  assert.doesNotMatch(component, /xray\.systemCa/);
+  assert.match(api, /\/xray\/ca\/import/);
 });
 
 test("Xray page groups service, outbound, and configuration actions", () => {
@@ -106,7 +120,7 @@ test("outbound editor validates protocol fields and case-insensitive duplicates"
 
 test("failed node apply keeps the editor open and restores the local row", () => {
   assert.match(component, /const previous = index >= 0/);
-  assert.match(component, /await saveAndApply\(\); editorVisible\.value = false/);
+  assert.match(component, /await saveAndApply\(\);\s+editorVisible\.value = false/);
   assert.match(component, /catch \(error\)[\s\S]*settings\.outbounds\.splice\(index, 1, previous\)/);
 });
 

@@ -23,8 +23,9 @@ export interface XrayOutbound {
   socksListen: "127.0.0.1";
   socksPort: number;
   outboundTag: string;
-  hy2Ca?: string;
-  hy2CaSet?: boolean;
+  caMode?: "shared" | "custom";
+  caPem?: string;
+  caSet?: boolean;
   probeTcp?: string;
   probeUdp?: string;
   adapterState?: string;

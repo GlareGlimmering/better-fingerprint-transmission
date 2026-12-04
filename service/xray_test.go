@@ -143,7 +143,8 @@ func TestSaveXrayDraftCreatesEditsAndDeletesUnreferencedOutbound(t *testing.T) {
 	settings := normalizeXraySettings(validXraySettings())
 	settings.Outbounds = append(settings.Outbounds, bo.XrayManagedOutbound{
 		Name: "HK_NET_1", Enabled: true, Address: "hk.example.com", Port: 443,
-		UUID: "223e4567-e89b-12d3-a456-426614174000", Network: "tcp", TLSSNI: "hk.example.com",
+		CAMode: "shared",
+		UUID:   "223e4567-e89b-12d3-a456-426614174000", Network: "tcp", TLSSNI: "hk.example.com",
 		SOCKSListen: "127.0.0.1", SOCKSPort: 10809,
 	})
 	if err := SaveXrayDraft(settings); err != nil {
@@ -291,20 +292,6 @@ func TestGenericConfigAPIRejectsXraySecrets(t *testing.T) {
 		if _, err := ListConfig([]string{constant.HUIWebPort, key}); err == nil || err.Error() != constant.ForbiddenError {
 			t.Fatalf("ListConfig exposed %q: %v", key, err)
 		}
-	}
-}
-
-func TestValidateCAAcceptsCAAndRejectsLeaf(t *testing.T) {
-	ca := makeTestCertificate(t, true)
-	status, err := validateCA(ca)
-	if err != nil || !status.Valid || status.Fingerprint == "" {
-		t.Fatalf("valid CA rejected: %+v %v", status, err)
-	}
-	if _, err = validateCA(makeTestCertificate(t, false)); err == nil {
-		t.Fatal("leaf certificate accepted as CA")
-	}
-	if _, err = validateCA([]byte("not pem")); err == nil {
-		t.Fatal("non-PEM data accepted")
 	}
 }
 
