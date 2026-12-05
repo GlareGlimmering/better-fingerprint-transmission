@@ -341,17 +341,6 @@
             <div class="form-tip">{{ $t("account.bandwidthHelp") }}</div>
           </el-form-item>
         </template>
-        <el-form-item :label="$t('account.deviceNo')" prop="deviceNo">
-          <el-input-number
-            v-model="dataForm.deviceNo"
-            :placeholder="$t('account.deviceNo')"
-            :min="1"
-            :controls="false"
-            :precision="0"
-            clearable
-            style="width: 100%"
-          />
-        </el-form-item>
         <el-form-item :label="$t('account.expireTime')" prop="expireTime" class="editor-wide">
           <el-date-picker
             v-model="accountExpiryDate"
@@ -384,6 +373,13 @@
             show-word-limit
           />
         </el-form-item>
+        <details v-if="dataForm.role !== 'admin'" ref="accountAdvanced" class="account-advanced editor-wide">
+          <summary>{{ $t("account.advancedSettings") }}</summary>
+          <el-form-item :label="$t('account.deviceNo')" prop="deviceNo" :rules="connectionLimitRules">
+            <el-input-number v-model="dataForm.deviceNo" :min="1" :controls="false" :precision="0" />
+            <p class="hui-section-description">{{ $t("account.connectionLimitHelp") }}</p>
+          </el-form-item>
+        </details>
       </el-form>
 
       <div v-if="drawerAccount" class="drawer-danger-zone">
@@ -582,6 +578,14 @@ const outboundOptionsFailed = ref(false);
 const outboundExcludedCount = ref(0);
 let outboundOptionsRequest: Promise<void> | undefined;
 const dataFormRef = ref(ElForm); // 用户表单
+const accountAdvanced = ref<HTMLDetailsElement>();
+const connectionLimitRules = [{
+  type: "integer" as const,
+  required: true,
+  min: 1,
+  message: () => t("account.connectionLimitInvalid"),
+  trigger: ["change", "blur"],
+}];
 const kickFormRef = ref(ElForm); // 下线表单
 
 const dataFormAddRules = {
@@ -613,13 +617,6 @@ const dataFormAddRules = {
     },
   ],
   expireTime: [
-    {
-      required: true,
-      message: "Required",
-      trigger: ["change", "blur"],
-    },
-  ],
-  deviceNo: [
     {
       required: true,
       message: "Required",
@@ -1004,7 +1001,10 @@ const handleUpdate = async (row: AccountVo) => {
 const submitForm = async () => {
   accountSaveError.value = "";
   const request = accountEditorRequest;
-  const valid = await dataFormRef.value?.validate().catch(() => false);
+  const valid = await dataFormRef.value?.validate().catch((fields: Record<string, unknown> | undefined) => {
+    if (fields?.deviceNo && accountAdvanced.value) accountAdvanced.value.open = true;
+    return false;
+  });
   if (!valid || request !== accountEditorRequest || passwordGenerating.value || accountSaving.value || !creationBindingsComplete.value) return;
   if (!relayBindingReady.value) {
     ElMessage.error(t("account.relayBindingRequired"));
@@ -1387,6 +1387,22 @@ onMounted(() => {
   column-gap: 1rem;
 }
 .editor-wide { grid-column: 1 / -1; }
+.account-advanced {
+  padding: 0 0.75rem;
+  border: 1px solid var(--hui-border);
+  border-radius: var(--hui-radius-md);
+}
+.account-advanced > summary {
+  padding-block: 0.65rem;
+  color: var(--hui-accent-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.account-advanced > summary:focus-visible {
+  outline: 2px solid var(--hui-focus);
+  outline-offset: 2px;
+}
+.account-advanced .hui-section-description { width: 100%; }
 .account-save-error { margin-top: 1rem; }
 @media (width < 38rem) {
   .account-editor-form { grid-template-columns: minmax(0, 1fr); }
