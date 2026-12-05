@@ -8,7 +8,22 @@ export type OutboundValidationError =
   | "uuidRequired"
   | "sniRequired"
   | "socksPortRequired"
-  | "duplicateSocksPort";
+  | "duplicateSocksPort"
+  | "hy2CredentialsRequired"
+  | "customCARequired";
+
+export function needsXrayRuntime(protocol: XrayOutbound["protocol"]): boolean {
+  return protocol === "vless" || protocol === "http";
+}
+
+export function parseHY2Credentials(value: string): { username: string; password: string } | undefined {
+  const separator = value.indexOf(":");
+  if (separator === -1) return undefined;
+  const username = value.slice(0, separator).trim();
+  const password = value.slice(separator + 1);
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(username) || !password.trim() || /[\0\r\n]/.test(password)) return undefined;
+  return { username, password };
+}
 
 export function validateOutboundEditor(
   outbound: XrayOutbound,
@@ -33,6 +48,13 @@ export function validateOutboundEditor(
     if (!outbound.uuidSet && !outbound.uuid.trim()) return "uuidRequired";
     if (!outbound.tlsSni.trim()) return "sniRequired";
   }
+  if (outbound.protocol === "hy2") {
+    if (!/^[A-Za-z0-9_.-]{1,64}$/.test(outbound.username.trim()) ||
+        (!outbound.passwordSet && !outbound.password?.trim())) return "hy2CredentialsRequired";
+    if (!outbound.tlsSni.trim()) return "sniRequired";
+  }
+  if ((outbound.protocol === "vless" || outbound.protocol === "hy2") &&
+      outbound.caMode === "custom" && !outbound.caSet && !outbound.caPem?.trim()) return "customCARequired";
   if (outbound.protocol !== "socks5") {
     if (!Number.isInteger(outbound.socksPort) || outbound.socksPort < 1024 || outbound.socksPort > 65535) {
       return "socksPortRequired";

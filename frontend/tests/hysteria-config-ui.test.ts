@@ -101,6 +101,32 @@ test("unknown and backend-managed fields are not rewritten by form preparation",
   assert.deepEqual(payload.userOutbounds, { alice: "DIRECT" });
 });
 
+test("saving TLS alone keeps unexposed settings from the server snapshot", () => {
+  const saved = {
+    listen: ":2443", congestion: { type: "bbr" }, disableUDP: false,
+    tls: { cert: "old-cert", key: "old-key" }, userOutbounds: { alice: "DIRECT" },
+  };
+  const edited = { listen: ":443", acme: { domains: ["new.example"] } };
+  const features = {
+    ech: false, obfs: false, quic: false, bandwidth: false, speedTest: false,
+    udp: false, resolver: false, sniff: false, acl: false, outbounds: false, masquerade: false,
+  };
+  assert.deepEqual(buildHysteria2ConfigPayload(edited, features, "acme", "file", saved), {
+    listen: ":2443", congestion: { type: "bbr" }, disableUDP: false,
+    acme: { domains: ["new.example"] }, userOutbounds: { alice: "DIRECT" },
+  });
+  assert.equal(saved.tls.cert, "old-cert");
+});
+
+test("staging is selectable in advanced settings and an existing staging issuer survives a TLS save", () => {
+  const page = readFileSync(new URL("../src/views/hysteria/list/index.vue", import.meta.url), "utf8");
+  assert.match(page, /v-if="advancedMode \|\| dataForm\.acme\.ca === 'letsencrypt-staging'"[\s\S]*?value="letsencrypt-staging" :disabled="!advancedMode"/);
+  const saved: Hysteria2ServerConfig = { listen: ":443", acme: { ca: "letsencrypt-staging", domains: ["test.example"] } };
+  assert.equal(buildHysteria2ConfigPayload(saved, allEnabled, "acme", "file", saved).acme?.ca, "letsencrypt-staging");
+  const production = { ...saved, acme: { ...saved.acme, ca: "letsencrypt" } };
+  assert.equal(buildHysteria2ConfigPayload(production, allEnabled, "acme", "file", saved).acme?.ca, "letsencrypt");
+});
+
 test("HY2 page uses fixed groups and does not expose managed userOutbounds", () => {
   const component = readFileSync(
     new URL("../src/views/hysteria/list/index.vue", import.meta.url),
@@ -111,6 +137,10 @@ test("HY2 page uses fixed groups and does not expose managed userOutbounds", () 
     assert.match(component, new RegExp(`name="${group}"`));
   }
   assert.match(component, /expandedGroups: \["basic", "tls", "authTraffic", "performance"\]/);
+  assert.match(component, /class="hui-panel tls-panel"/);
+  assert.match(component, /<el-card v-if="advancedMode"/);
+  assert.match(component, /route\.query\.advanced === "1" \|\| route\.query\.section === "outbounds"/);
+  assert.match(component, /advancedMode\.value \? undefined : savedConfig\.value/);
   assert.match(component, /buildHysteria2ConfigPayload/);
   assert.doesNotMatch(component, /v-model="dataForm\.userOutbounds"/);
   assert.match(component, /v-loading.fullscreen.lock="savingConfig"/);
@@ -152,7 +182,7 @@ test("Worker credentials keep the URL and token as separate payload values", asy
     worker_token: "",
   });
   const page = readFileSync(new URL("../src/views/hysteria/list/index.vue", import.meta.url), "utf8");
-  assert.ok(page.indexOf("hy2-configuration") < page.indexOf("lifecycle-panel"));
+  assert.ok(page.indexOf("tls-panel") < page.indexOf("lifecycle-panel"));
   assert.match(page, /<worker-credentials[\s\S]*v-if="dataForm.acme.dns.name === 'worker'"/);
 });
 

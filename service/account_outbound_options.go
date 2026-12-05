@@ -57,7 +57,7 @@ func accountOutboundOptions(active, draft bo.XraySettings, config bo.Hysteria2Se
 		known[strings.ToLower(node.Name)] = true
 	}
 	for _, node := range active.Outbounds {
-		if node.Enabled && (node.Protocol == "vless" || node.Protocol == "http") {
+		if node.Enabled && (node.Protocol == "vless" || node.Protocol == "http" || node.Protocol == "hy2") {
 			adapterEndpoints[net.JoinHostPort(node.SOCKSListen, fmt.Sprint(node.SOCKSPort))] = true
 		}
 		key := strings.ToLower(node.Name)
@@ -66,8 +66,20 @@ func accountOutboundOptions(active, draft bo.XraySettings, config bo.Hysteria2Se
 			continue
 		}
 		seen[key] = true
-		item := vo.AccountOutboundOption{Name: node.Name, Type: "socks5", Source: "managed"}
+		item := vo.AccountOutboundOption{Name: node.Name, Type: node.Protocol, Source: "managed"}
 		if node.Enabled {
+			if node.Protocol == "hy2" {
+				adapter := hy2Adapters.lookup(node)
+				ready := false
+				if adapter != nil {
+					_, ready = adapter.status()
+				}
+				if !ready {
+					item.Reason = "hy2_probe_required"
+					result.Unavailable = append(result.Unavailable, item)
+					continue
+				}
+			}
 			result.Options = append(result.Options, item)
 		} else {
 			item.Reason = "disabled"

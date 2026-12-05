@@ -54,12 +54,15 @@ test("DIRECT and SOCKS5 are both offered", () => {
   assert.deepEqual(state.options, [direct, socks5]);
 });
 
-test("unsupported outbound types are not selectable", () => {
+test("managed protocols remain selectable with their real type while unsupported types stay hidden", () => {
+  const vless = { name: "VLESS", type: "vless" };
+  const hy2 = { name: "HY2", type: "hy2" };
+  const http = { name: "HTTP", type: "http" };
   const state = buildAccountOutboundFormState(
-    [direct, { name: "HTTP", type: "http" }],
+    [direct, vless, hy2, http, { name: "Unsupported", type: "unknown" }],
     "user"
   );
-  assert.deepEqual(state.options, [direct]);
+  assert.deepEqual(state.options, [direct, vless, hy2, http]);
 });
 
 test("administrator form shows the field but cannot bind an outbound", () => {

@@ -13,6 +13,15 @@ const accountPage = readFileSync(
   "utf8"
 );
 
+test("the connection limit is under a collapsed advanced section and stays validated", () => {
+  const advanced = accountPage.match(/<details[^>]+class="account-advanced editor-wide">[\s\S]*?<\/details>/)?.[0];
+  assert.ok(advanced);
+  assert.doesNotMatch(advanced.split(">")[0], /\bopen\b/);
+  assert.match(advanced, /prop="deviceNo" :rules="connectionLimitRules"/);
+  assert.match(advanced, /v-model="dataForm\.deviceNo" :min="1"/);
+  assert.match(accountPage, /if \(fields\?\.deviceNo && accountAdvanced\.value\) accountAdvanced\.value\.open = true/);
+});
+
 test("account timestamps use compact cells with full timezone tooltips", () => {
   const timestamp = new Date(2026, 10, 2, 6, 14, 34).getTime();
   assert.match(timestampToCompactDateTime(timestamp), /^2026-11-02 06:14$/);

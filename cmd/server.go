@@ -179,6 +179,7 @@ func panelListenAddress(bindAddress string, port int64) string {
 }
 
 func releaseResource() {
+	service.StopHY2Adapters()
 	if err := dao.CloseSqliteDB(); err != nil {
 		logrus.Errorf(err.Error())
 	}

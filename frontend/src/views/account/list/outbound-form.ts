@@ -21,7 +21,7 @@ export function buildAccountOutboundFormState(
 ): AccountOutboundFormState {
   const options = outbounds.filter((item) => {
     const type = item.type.trim().toLowerCase();
-    return relay ? type === "udprelay" : type === "direct" || type === "socks5";
+    return relay ? type === "udprelay" : ["direct", "socks5", "vless", "http", "hy2"].includes(type);
   });
   const admin = role === "admin";
   return {

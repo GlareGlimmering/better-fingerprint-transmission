@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="hui-section-title">{{ $t("xray.relayTitle") }}</h2>
-        <el-button type="primary" :disabled="!inventory?.supported || loading || saving" @click="openEditor()">
+        <el-button type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor()">
           {{ $t("xray.relayAdd") }}
         </el-button>
       </div>
@@ -15,15 +15,15 @@
     <el-alert v-if="!visible && saveError" type="error" :closable="false" :title="saveError" />
     <el-table v-loading="loading" :data="inventory?.relays ?? []" class="hui-table">
       <el-table-column prop="name" :label="$t('xray.name')" min-width="120" show-overflow-tooltip>
-        <template #default="{ row }"><RouteIcon kind="relay" />{{ row.name }}</template>
+        <template #default="{ row }"><el-button link type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor(row)"><RouteIcon kind="relay" />{{ row.name }}</el-button></template>
       </el-table-column>
       <el-table-column prop="addr" :label="$t('hysteria.relayEndpoint')" min-width="160" show-overflow-tooltip />
       <el-table-column :label="$t('common.operate')" min-width="136">
         <template #default="{ row }">
-          <el-button link type="primary" :disabled="!inventory?.supported || loading || saving" @click="openEditor(row)">
+          <el-button link type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor(row)">
             {{ $t("common.update") }}
           </el-button>
-          <el-button link type="danger" :disabled="loading || saving" @click="removeRelay(row)">
+          <el-button link type="danger" :disabled="loading || saving || installLocked" @click="removeRelay(row)">
             {{ $t("common.delete") }}
           </el-button>
         </template>
@@ -34,7 +34,7 @@
   <el-dialog v-model="visible" :title="$t(previousName ? 'xray.editOutbound' : 'xray.relayAdd')"
     width="min(42rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body
     :close-on-click-modal="!saving" :close-on-press-escape="!saving" :show-close="!saving">
-    <el-form label-position="top" :disabled="saving" @submit.prevent="save">
+    <el-form label-position="top" :disabled="saving || installLocked" @submit.prevent="save">
       <p class="hui-section-description mb-4">{{ $t("xray.relayHelp") }}</p>
       <el-form-item :label="$t('xray.name')" required>
         <el-input v-model="draft.name" maxlength="64" />
@@ -55,7 +55,7 @@
     </el-form>
     <template #footer>
       <el-button :disabled="saving" @click="visible = false">{{ $t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" :disabled="saving || !draft.name.trim() || !draft.ipv4.trim() || !draft.port" @click="save">
+      <el-button type="primary" :loading="saving" :disabled="saving || installLocked || !draft.name.trim() || !draft.ipv4.trim() || !draft.port" @click="save">
         {{ $t("common.save") }}
       </el-button>
     </template>
@@ -78,6 +78,7 @@ import {
   type Hysteria2ApplyResult,
 } from "@/api/config";
 
+const props = defineProps<{ installLocked: boolean }>();
 const { t } = useI18n();
 const previousName = ref("");
 const inventory = ref<FixedUDPRelayInventory>();
@@ -113,7 +114,7 @@ const openEditor = (relay?: FixedUDPRelay) => {
 
 const save = async () => {
   const name = draft.name.trim();
-  if (saving.value || !inventory.value?.supported || !name) return;
+  if (props.installLocked || saving.value || !inventory.value?.supported || !name) return;
   const addr = relayEndpoint(draft.ipv4, draft.port);
   if (!addr) {
     saveError.value = t("xray.relayEndpointRequired");
@@ -131,7 +132,7 @@ const removeRelay = async (relay: FixedUDPRelay) => {
   } catch {
     return;
   }
-  if (pageClosed || saving.value) return;
+  if (pageClosed || props.installLocked || saving.value) return;
   await applyRelayChange(() => deleteFixedUDPRelayApi(relay.name));
 };
 

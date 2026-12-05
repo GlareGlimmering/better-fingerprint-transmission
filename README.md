@@ -27,23 +27,23 @@ sudo bash bft-install.sh
 
 Use `bft version` to verify the installed release. The panel listens on `http://127.0.0.1:8000`. Use an SSH local forward for initial access. See the [operations guide](docs/OPERATIONS.md) for commands, updates, and an experiment outline.
 
-## Upgrade from BFT Relay v1.0.3
+## Upgrade a standard BFT Relay installation
 
 On a standard Linux AMD64 installation, upgrade to the fixed stable version and verify the result:
 
 ```sh
-sudo bft update v2.0.0 &&
+sudo bft update v2.1.0 &&
 bft version
 ```
 
-BFT Relay v2.0.0 pairs with the same BFT Core v1.3.0 binary as v1.0.3. When the installed Core passes the digest check, the upgrade replaces the panel and restarts its service if it was running. Active sessions may reconnect. Keep the reported recovery snapshot.
+BFT Relay v2.1.0 pairs with the same BFT Core v1.3.0 binary as v2.0.0 and v1.0.3. When the installed Core passes the digest check, the upgrade replaces the panel and restarts its service if it was running. Active sessions may reconnect. Keep the reported recovery snapshot.
 
 ## Release channels
 
 | Channel | Example | Intended use |
 | --- | --- | --- |
-| Stable | `v2.0.0` | Default updates and repeatable experiments |
-| RC | `v1.0.4-rc.1` | Panel acceptance testing |
-| TRC | `v1.0.3-trc.1` | Explicit installation of paired transport candidates |
+| Stable | `v2.1.0` | Default updates and repeatable experiments |
+| RC | `v2.0.1-rc.1` | Panel acceptance testing |
+| TRC | `v2.0.2-trc.3` | Explicit installation of paired transport candidates |
 
 Each release includes the panel, its paired transport runtime, an installer, a manifest, and SHA-256 checksums. See [BFT Core](docs/bft-core.md) for in-tree builds and the first upgrade to the renamed runtime asset. See [third-party notices](THIRD_PARTY_NOTICES.md) for component attribution and licensing.

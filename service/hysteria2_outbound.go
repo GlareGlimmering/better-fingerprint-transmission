@@ -27,7 +27,7 @@ func PrepareHysteria2OutboundConfig(config bo.Hysteria2ServerConfig) (bo.Hysteri
 	if err != nil {
 		return config, err
 	}
-	settings, err := loadXraySettings(constant.XrayDraftConfig)
+	settings, err := loadTransportOutboundNodes()
 	if err != nil {
 		return config, fmt.Errorf("load managed outbound nodes: %w", err)
 	}
@@ -74,6 +74,13 @@ func MergeManagedOutboundNodes(config bo.Hysteria2ServerConfig, settings bo.Xray
 		var address string
 		var username, password *string
 		switch node.Protocol {
+		case "hy2":
+			address = hy2SOCKSAddress(node)
+			u, p := hy2AdapterUser, node.LocalSecret
+			if p == "" {
+				return config, fmt.Errorf("HY2 outbound %q is missing its local adapter credential", node.Name)
+			}
+			username, password = &u, &p
 		case "vless", "http":
 			address = net.JoinHostPort(node.SOCKSListen, strconv.Itoa(int(node.SOCKSPort)))
 		case "socks5":
@@ -302,7 +309,7 @@ func CanonicalAccountOutbound(name string) (string, error) {
 	if strings.EqualFold(name, "DIRECT") {
 		return "DIRECT", nil
 	}
-	if settings, settingsErr := loadXraySettings(constant.XrayDraftConfig); settingsErr == nil {
+	if settings, settingsErr := loadTransportOutboundNodes(); settingsErr == nil {
 		for _, node := range settings.Outbounds {
 			if node.Enabled && strings.EqualFold(node.Name, name) {
 				return node.Name, nil

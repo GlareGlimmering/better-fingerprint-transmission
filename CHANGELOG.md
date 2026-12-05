@@ -1,5 +1,12 @@
 # Changelog
 
+## BFT v2.1.0
+
+- Add a managed HY2 second hop for standard routes. HTTPS and UDP DNS diagnostics can run independently of account binding.
+- Consolidate shared and per-node CA settings and move runtime controls to a dedicated tab.
+- Simplify Transport Management and account editing. Account limits now show simultaneous QUIC connections under Advanced settings.
+- Pair with BFT Core v1.3.0 on Linux AMD64.
+
 ## BFT v1.0.3 and v1.0.3-trc.1
 
 - Use the `bft` command for administration. Added `start`, `restart`, and `end`.

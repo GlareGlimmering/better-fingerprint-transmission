@@ -220,6 +220,7 @@ func GetHysteria2Config(c *gin.Context) {
 		config.TrafficStats.Secret = nil
 	}
 	service.RedactACMEDNS(&config)
+	service.RedactHY2AdapterCredentials(&config)
 	vo.Success(config, c)
 }
 
@@ -288,6 +289,7 @@ func ExportHysteria2Config(c *gin.Context) {
 	}
 
 	service.RedactACMEDNS(&hysteria2ServerConfig)
+	service.RedactHY2AdapterCredentials(&hysteria2ServerConfig)
 	c.Header("Cache-Control", "no-store")
 	fileName := fmt.Sprintf("Hysteria2Config-%s.yaml", time.Now().Format("20060102150405"))
 	data, err := yaml.Marshal(hysteria2ServerConfig)

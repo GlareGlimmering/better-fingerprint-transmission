@@ -151,6 +151,8 @@ jobs:
         run: go test ./frontend -run 'Test(ProductionFrontendIsEmbedded|EmbeddedProductionAssetReferences|EmbeddedUnderscoreChunksAreServed|AssetReferenceValidationDetectsMissingUnderscoreChunk)$' -count=1
 
       - name: Run Go tests
+        env:
+          BFT_CORE_TEST_BINARY: ${{ github.workspace }}/build/bft-core-linux-amd64
         run: go test ./...
 
       - name: Build static Linux AMD64 binary

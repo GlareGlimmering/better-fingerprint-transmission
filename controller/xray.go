@@ -7,6 +7,7 @@ import (
 	"h-ui/model/vo"
 	"h-ui/service"
 	"io"
+	"net/http"
 	"strings"
 )
 
@@ -20,8 +21,10 @@ func GetXraySettings(c *gin.Context) {
 }
 
 func SaveXrayDraft(c *gin.Context) {
-	input, err := validateField(c, dto.XraySettingsDto{})
-	if err != nil {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
+	var input dto.XraySettingsDto
+	if err := c.ShouldBindJSON(&input); err != nil || validate.Struct(input) != nil {
+		vo.Fail("invalid outbound settings", c)
 		return
 	}
 	settings := bo.XraySettings{
@@ -36,13 +39,18 @@ func SaveXrayDraft(c *gin.Context) {
 			TLSSNI: strings.TrimSpace(valueOrEmpty(item.TLSSNI)), UseCustomCA: boolOrFalse(item.UseCustomCA),
 			SOCKSListen: strings.TrimSpace(valueOrEmpty(item.SOCKSListen)), SOCKSPort: uint16OrZero(item.SOCKSPort),
 			OutboundTag: strings.TrimSpace(valueOrEmpty(item.OutboundTag)),
+			HY2CA:       strings.TrimSpace(valueOrEmpty(item.HY2CA)),
+			CAMode:      valueOrEmpty(item.CAMode),
+			CAPEM:       valueOrEmpty(item.CAPEM),
+			ProbeTCP:    strings.TrimSpace(valueOrEmpty(item.ProbeTCP)),
+			ProbeUDP:    strings.TrimSpace(valueOrEmpty(item.ProbeUDP)),
 		}
 		if item.ID != nil {
 			outbound.ID = strings.TrimSpace(*item.ID)
 		}
 		settings.Outbounds = append(settings.Outbounds, outbound)
 	}
-	if err = service.SaveXrayDraft(settings); err != nil {
+	if err := service.SaveXrayDraft(settings); err != nil {
 		vo.Fail(err.Error(), c)
 		return
 	}
@@ -78,7 +86,29 @@ func InstallXrayVersion(c *gin.Context) {
 	vo.Success(nil, c)
 }
 
+var xrayInstallJobs = operationJobs{name: "Xray installation"}
+
+func BeginXrayInstall(c *gin.Context) {
+	input, err := validateField(c, dto.XrayVersionDto{})
+	if err != nil {
+		return
+	}
+	version := strings.TrimSpace(*input.Version)
+	result, err := xrayInstallJobs.begin(func() error { return service.InstallXrayVersion(version) })
+	if err != nil {
+		vo.Fail(err.Error(), c)
+		return
+	}
+	vo.Success(result, c)
+}
+
+func XrayInstallStatus(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	vo.Success(xrayInstallJobs.latest(), c)
+}
+
 func UploadXrayCA(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, (2<<20)+(32<<10))
 	file, _, err := c.Request.FormFile("file")
 	if err != nil {
 		vo.Fail("CA certificate file is required", c)
@@ -95,6 +125,23 @@ func UploadXrayCA(c *gin.Context) {
 		return
 	}
 	status, err := service.SaveXrayCA(data)
+	if err != nil {
+		vo.Fail(err.Error(), c)
+		return
+	}
+	vo.Success(status, c)
+}
+
+func ImportXrayCA(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
+	var input struct {
+		Path string `json:"path"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		vo.Fail("shared CA path is required", c)
+		return
+	}
+	status, err := service.ImportXrayCA(input.Path)
 	if err != nil {
 		vo.Fail(err.Error(), c)
 		return

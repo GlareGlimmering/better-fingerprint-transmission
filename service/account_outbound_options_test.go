@@ -39,6 +39,9 @@ func TestAccountOptionsExcludeHistoricalPortWithoutDeletingNativeRules(t *testin
 	if len(result.Options) != 4 || len(result.Unavailable) != 1 || result.Unavailable[0].Name != "OLD" || result.Unavailable[0].Reason != "local_proxy_unavailable" {
 		t.Fatalf("bad candidates: %+v", result)
 	}
+	if result.Options[1].Type != "vless" || result.Options[2].Type != "socks5" || result.Options[3].Type != "socks5" {
+		t.Fatalf("managed node protocols were confused with their runtime adapters: %+v", result.Options)
+	}
 	after, _ := json.Marshal(config)
 	if string(before) != string(after) {
 		t.Fatal("unknown historical config was modified")

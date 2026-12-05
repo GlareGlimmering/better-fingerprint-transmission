@@ -342,7 +342,7 @@ func applyAccountRoutingMutation(before []entity.Account) (AccountUpdateResult, 
 }
 
 func accountRoutingBindings(config bo.Hysteria2ServerConfig, accounts []entity.Account) (map[string]string, error) {
-	settings, err := loadXraySettings(constant.XrayDraftConfig)
+	settings, err := loadTransportOutboundNodes()
 	if err != nil {
 		return nil, err
 	}
