@@ -7,37 +7,10 @@
       </div>
       <el-button type="primary" :disabled="loading || installLocked" @click="openCreate">+ {{ $t("xray.addOutbound") }}</el-button>
     </header>
-    <el-card shadow="never" class="hui-panel section-card">
-      <template #header>
-        <div class="section-header">
-          <div>
-            <h2 class="hui-section-title">{{ $t("xray.serviceTitle") }}</h2>
-            <p class="hui-section-description">{{ $t("xray.serviceHelp") }}</p>
-          </div>
-          <el-button :loading="loading" :disabled="installLocked" @click="refreshStatus">{{ $t("common.refresh") }}</el-button>
-        </div>
-      </template>
-      <el-row :gutter="16">
-        <el-col :xs="24" :sm="8"><div class="status-block"><span>{{ $t("xray.running") }}</span><span class="hui-status" :class="status.running ? 'is-live' : status.runtimeReady ? '' : 'is-warning'">{{ runtimeStateLabel }}</span></div></el-col>
-        <el-col :xs="24" :sm="8"><div class="status-block"><span>{{ $t("xray.activeVersion") }}</span><strong>{{ status.activeVersion || "-" }}</strong></div></el-col>
-        <el-col :xs="24" :sm="8"><div class="status-block"><span>{{ $t("xray.configValid") }}</span><el-tag :type="status.configValid ? 'success' : 'warning'">{{ yesNo(status.configValid) }}</el-tag></div></el-col>
-      </el-row>
-      <el-alert v-if="!installLocked && (status.error || status.lastApplyError)" class="status-error" :title="status.lastApplyError || status.error" type="error" :closable="false" show-icon />
-      <el-space wrap class="service-actions">
-        <el-tooltip :content="$t('xray.tipInstall')">
-          <el-button :type="status.versionInstalled ? 'default' : 'primary'" :loading="installLocked" :disabled="loading || installLocked || !settings.version || testsRunning" @click="emit('install', settings.version)">
-            {{ $t(installFailed ? "xray.retryInstall" : "xray.installKernel") }} · {{ settings.version }}
-          </el-button>
-        </el-tooltip>
-        <el-tooltip v-if="!status.running" :content="status.runtimeReady ? $t('xray.tipStart') : (status.error || $t('xray.notAppliedState'))"><el-button type="success" :loading="loading" :disabled="installLocked || !status.runtimeReady" @click="runAction('start')">{{ $t("xray.startService") }}</el-button></el-tooltip>
-        <template v-else>
-          <el-tooltip :content="$t('xray.tipRestart')"><el-button :loading="loading" :disabled="installLocked" @click="runAction('restart')">{{ $t("xray.restartService") }}</el-button></el-tooltip>
-          <el-tooltip :content="$t('xray.tipStop')"><el-button type="danger" :loading="loading" :disabled="installLocked" @click="runAction('stop')">{{ $t("xray.stopService") }}</el-button></el-tooltip>
-        </template>
-        <el-button @click="$router.push('/log')">{{ $t("xray.viewLogs") }}</el-button>
-      </el-space>
-    </el-card>
-
+    <el-alert v-if="active && !loading && !installLocked && !adapterAvailable"
+      :title="$t('xray.installRequiredForAdapters')" type="info" :closable="false">
+      <el-button link type="primary" @click="emit('open-runtime')">{{ $t("xray.runtimeTab") }}</el-button>
+    </el-alert>
     <div class="node-summary">
       <div v-for="item in nodeSummary" :key="item.label" class="hui-surface summary-tile">
         <span class="section-subtitle">{{ item.label }}</span>
@@ -47,11 +20,11 @@
 
     <el-card shadow="never" class="hui-panel section-card">
       <el-table v-loading="loading" :data="settings.outbounds" class="outbound-table hui-table">
-        <el-table-column :label="$t('xray.name')" min-width="150"><template #default="scope"><el-tooltip :content="scope.row.name" placement="top"><span class="truncate-cell"><RouteIcon kind="standard" />{{ scope.row.name }}</span></el-tooltip></template></el-table-column>
-        <el-table-column :label="$t('xray.protocol')" width="109"><template #default="scope">{{ protocolLabel(scope.row.protocol) }}</template></el-table-column>
+        <el-table-column :label="$t('xray.name')" min-width="150"><template #default="scope"><el-button link type="primary" class="truncate-cell" :title="scope.row.name" :disabled="loading || installLocked" @click="openEdit(scope.row)">{{ scope.row.name }}</el-button></template></el-table-column>
         <el-table-column :label="$t('xray.remoteAddress')" min-width="175"><template #default="scope"><el-tooltip :content="`${scope.row.address}:${scope.row.port}`" placement="top"><span class="truncate-cell">{{ scope.row.address }}:{{ scope.row.port }}</span></el-tooltip></template></el-table-column>
+        <el-table-column :label="$t('xray.protocol')" width="145"><template #default="scope"><RouteIcon :kind="scope.row.protocol" />{{ protocolLabel(scope.row.protocol) }}</template></el-table-column>
         <el-table-column :label="$t('xray.localSocks')" min-width="129"><template #default="scope">{{ scope.row.protocol === 'socks5' ? $t('xray.nativeHy2') : `${scope.row.socksListen}:${scope.row.socksPort}` }}</template></el-table-column>
-        <el-table-column :label="$t('xray.enabled')" width="85"><template #default="scope"><el-tag :type="scope.row.enabled ? 'success' : 'info'">{{ yesNo(scope.row.enabled) }}</el-tag></template></el-table-column>
+        <el-table-column :label="$t('xray.enabled')" width="85"><template #default="scope"><span class="hui-status">{{ yesNo(scope.row.enabled) }}</span></template></el-table-column>
         <el-table-column :label="$t('xray.lastTest')" min-width="187">
           <template #default="scope">
             <div class="test-results" :aria-label="$t('xray.lastTestOnly')">
@@ -72,12 +45,12 @@
         </el-table-column>
         <el-table-column :label="$t('common.operate')" :width="compactTable ? 106 : 180" fixed="right" class-name="node-actions-cell">
           <template #default="scope">
-            <el-tooltip :content="$t('xray.tipTest')"><el-button link type="primary" :loading="testing[scope.row.id]" :disabled="loading || installLocked || !scope.row.enabled || (needsXrayRuntime(scope.row.protocol) && !status.running) || testing[scope.row.id]" @click="testOutbound(scope.row)">{{ $t("xray.test") }}</el-button></el-tooltip>
             <el-button link type="primary" :disabled="loading || installLocked" @click="openEdit(scope.row)">{{ $t("common.update") }}</el-button>
+            <el-tooltip :content="$t('xray.tipTest')"><el-button link type="primary" :loading="testing[scope.row.id]" :disabled="loading || installLocked || !scope.row.enabled || (needsXrayRuntime(scope.row.protocol) && !status.running) || testing[scope.row.id]" @click="testOutbound(scope.row)">{{ $t("xray.test") }}</el-button></el-tooltip>
             <el-tooltip :content="$t('xray.tipDelete')"><el-button link type="danger" :disabled="loading || installLocked" @click="removeOutbound(scope.row)">{{ $t("common.delete") }}</el-button></el-tooltip>
           </template>
         </el-table-column>
-        <template #empty><div class="empty-state"><p>{{ $t("xray.emptyNodes") }}</p><el-button type="primary" :disabled="loading || installLocked" @click="openCreate">{{ $t("xray.addOutbound") }}</el-button></div></template>
+        <template #empty><div class="empty-state">{{ $t("xray.emptyNodes") }}</div></template>
       </el-table>
     </el-card>
 
@@ -85,28 +58,29 @@
       <template #header><h2 class="hui-section-title">{{ $t("xray.configurationState") }}</h2></template>
       <el-alert :title="dirty || status.pendingChanges ? $t('xray.pendingChanges') : $t('xray.noPendingChanges')" :type="dirty || status.pendingChanges ? 'warning' : 'success'" :closable="false" show-icon />
       <div class="apply-time">{{ $t("xray.lastApplied") }}: {{ formatTestTime(status.lastAppliedAt) }}</div>
-      <el-form label-position="top" class="advanced-form">
-        <el-row :gutter="16">
-          <el-col :xs="24" :md="12">
-            <el-form-item :label="$t('xray.trust.shared')">
-              <el-upload :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :disabled="loading || installLocked" :on-change="uploadCA">
-                <el-button :disabled="loading || installLocked">{{ $t("xray.uploadCA") }}</el-button>
-              </el-upload>
-              <div class="field-help">{{ status.ca.valid ? status.ca.subject : status.ca.exists ? status.ca.error : $t("xray.trust.notSet") }}</div>
-            </el-form-item>
-          </el-col>
-          <el-col :xs="24" :md="12">
-            <el-form-item :label="$t('xray.trust.serverPath')">
-              <el-input v-model="sharedCAPath" :disabled="loading || installLocked" placeholder="/etc/letsencrypt/live/exit.example/fullchain.pem"
-                @keydown.enter.prevent="importSharedCA">
-                <template #append><el-button :disabled="loading || installLocked || !sharedCAPath.trim()" @click="importSharedCA">{{ $t("xray.trust.import") }}</el-button></template>
-              </el-input>
-              <div class="field-help">{{ $t("xray.trust.pathHelp") }}</div>
-            </el-form-item>
-          </el-col>
-        </el-row>
-      </el-form>
+      <el-button class="shared-ca-button" :disabled="loading || installLocked" @click="sharedCADialogVisible = true">{{ $t("xray.trust.shared") }}</el-button>
     </el-card>
+
+    <el-dialog v-model="sharedCADialogVisible" :title="$t('xray.trust.shared')"
+      width="min(32rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body
+      :close-on-click-modal="!loading" :close-on-press-escape="!loading" :show-close="!loading"
+      @closed="sharedCAPath = ''">
+      <p class="field-help">{{ status.ca.valid ? status.ca.subject : status.ca.exists ? status.ca.error : $t("xray.trust.notSet") }}</p>
+      <el-form label-position="top" :disabled="loading || installLocked">
+        <el-form-item :label="$t('xray.uploadCA')">
+          <el-upload :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :disabled="loading || installLocked" :on-change="uploadCA">
+            <el-button :disabled="loading || installLocked">{{ $t("xray.uploadCA") }}</el-button>
+          </el-upload>
+        </el-form-item>
+        <el-form-item :label="$t('xray.trust.serverPath')">
+          <el-input v-model="sharedCAPath" placeholder="/etc/letsencrypt/live/exit.example/fullchain.pem"
+            @keydown.enter.prevent="importSharedCA">
+            <template #append><el-button :disabled="loading || installLocked || !sharedCAPath.trim()" @click="importSharedCA">{{ $t("xray.trust.import") }}</el-button></template>
+          </el-input>
+          <div class="field-help">{{ $t("xray.trust.pathHelp") }}</div>
+        </el-form-item>
+      </el-form>
+    </el-dialog>
 
     <el-dialog v-model="editorVisible" :title="editingId ? $t('xray.editOutbound') : $t('xray.addOutbound')"
       width="min(42rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body destroy-on-close
@@ -138,7 +112,9 @@
             <el-radio label="shared">{{ $t("xray.trust.shared") }}</el-radio>
             <el-radio label="custom">{{ $t("xray.customCa") }}</el-radio>
           </el-radio-group>
-          <div v-if="editor.caMode === 'shared'" class="field-help">{{ status.ca.valid ? status.ca.subject : $t("xray.trust.notSet") }}</div>
+          <div v-if="editor.caMode === 'shared'" class="shared-certificate field-help">
+            {{ status.ca.valid ? status.ca.subject : $t("xray.trust.notSet") }}
+          </div>
           <div v-else class="custom-certificate">
             <el-upload :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :on-change="selectNodeCA">
               <el-button>{{ $t("xray.uploadCA") }}</el-button>
@@ -156,6 +132,7 @@
         <el-alert v-else :title="$t('xray.nativeSocksHelp')" type="info" :closable="false" show-icon />
         <el-form-item :label="$t('xray.enabled')"><el-switch v-model="editor.enabled" /></el-form-item>
       </el-form>
+      <el-alert v-if="editorError" :title="editorError" type="error" :closable="false" show-icon />
       <template #footer><el-button :disabled="loading" @click="editorVisible = false">{{ $t("common.cancel") }}</el-button><el-button type="primary" :loading="loading" :disabled="loading || installLocked || (needsXrayRuntime(editor.protocol) && !adapterAvailable)" @click="saveEditor">{{ $t("common.save") }}</el-button></template>
     </el-dialog>
 
@@ -166,20 +143,21 @@
 import { useWindowSize } from "@vueuse/core";
 import { ElMessage, ElMessageBox, FormInstance, FormRules, UploadFile } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, importXrayCAApi, restartXrayApi, saveXrayDraftApi, startXrayApi, stopXrayApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
+import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, importXrayCAApi, saveXrayDraftApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
 import type { XrayOutbound, XraySettings, XrayStatus, XrayTestResult } from "@/api/xray/types";
 import RouteIcon from "@/components/RouteIcon.vue";
 import { needsXrayRuntime, parseHY2Credentials, validateOutboundEditor } from "./outbound-form";
 import { failedTestResult, relativeTestTime, visibleExitIp } from "./test-result";
 
-const props = defineProps<{ installLocked: boolean; installFailed: boolean }>();
-const emit = defineEmits<{ (event: "install", version: string): void }>();
+const props = defineProps<{ installLocked: boolean; active: boolean }>();
+const emit = defineEmits<{ (event: "open-runtime"): void }>();
 const { width } = useWindowSize();
 const compactTable = computed(() => width.value <= 767);
 const { t } = useI18n();
 const loading = ref(false);
 const dirty = ref(false);
 const editorVisible = ref(false);
+const editorError = ref("");
 const editingId = ref("");
 const editorRef = ref<FormInstance>();
 const settings = reactive<XraySettings>({ version: "", outbounds: [] });
@@ -189,11 +167,11 @@ const emptyOutbound = (): XrayOutbound => ({ id: "", name: "", protocol: adapter
 const editor = reactive<XrayOutbound>(emptyOutbound());
 const hy2Credential = ref("");
 const nodeCAFile = ref("");
+const sharedCADialogVisible = ref(false);
 const sharedCAPath = ref("");
 let nodeCAReadGeneration = 0;
 const tests = reactive<Record<string, { tcp?: XrayTestResult; udp?: XrayTestResult }>>({});
 const testing = reactive<Record<string, boolean>>({});
-const testsRunning = computed(() => Object.values(testing).some(Boolean));
 const testClock = ref(Date.now());
 let testClockTimer: number | undefined;
 const nodeSummary = computed(() => [
@@ -203,13 +181,6 @@ const nodeSummary = computed(() => [
   { label: "HTTP", value: settings.outbounds.filter(item => item.protocol === "http").length },
   { label: "SOCKS5", value: settings.outbounds.filter(item => item.protocol === "socks5").length },
 ]);
-const runtimeStateLabel = computed(() => {
-  if (status.runtimeState === "not_required") return t("xray.notRequiredState");
-  if (status.runtimeState === "not_installed") return t("xray.notInstalledState");
-  if (status.runtimeState === "service_missing") return t("xray.serviceMissingState");
-  if (status.runtimeState === "not_applied") return t("xray.notAppliedState");
-  return status.running ? t("xray.runningState") : t("xray.stoppedState");
-});
 const rules: FormRules = { name: [{ required: true, message: t("xray.validation.nameRequired"), trigger: "blur" }], address: [{ required: true, message: t("xray.validation.addressRequired"), trigger: "blur" }], port: [{ required: true, message: t("xray.validation.portRequired"), trigger: "blur" }], tlsSni: [{ required: true, message: t("xray.validation.sniRequired"), trigger: "blur" }], socksPort: [{ required: true, message: t("xray.validation.socksPortRequired"), trigger: "blur" }] };
 const validationLabel = (reason: string) => t(reason === "customCARequired" ? "xray.trust.customRequired" :
   reason.startsWith("hy2") ? `xray.hy2.${reason}` : `xray.validation.${reason}`);
@@ -218,9 +189,10 @@ const load = async () => { loading.value = true; try { const [{ data: draft }, {
 const refreshStatus = async () => { if (props.installLocked) return; const { data } = await getXrayStatusApi(); Object.assign(status, data); };
 const clearEditorCredentials = () => {
   nodeCAReadGeneration++;
-  Object.assign(editor, { uuid: "", password: "", caPem: "" });
+  Object.assign(editor, { uuid: "", password: "", caPem: "", caSet: false });
   hy2Credential.value = "";
   nodeCAFile.value = "";
+  editorError.value = "";
 };
 const openCreate = () => {
   clearEditorCredentials();
@@ -231,31 +203,35 @@ const openCreate = () => {
 const openEdit = (outbound: XrayOutbound) => {
   clearEditorCredentials();
   editingId.value = outbound.id;
-  Object.assign(editor, emptyOutbound(), outbound, { uuid: "", password: "", caPem: "", caMode: outbound.caMode || "shared" });
+  Object.assign(editor, emptyOutbound(), outbound, {
+    uuid: "", password: "", caPem: "", caMode: outbound.caMode || "shared",
+    caSet: outbound.caMode === "custom" && !!outbound.caSet,
+  });
   editorVisible.value = true;
 };
 const nextPort = () => { const used = new Set(settings.outbounds.map(item => item.socksPort)); let port = 10808; while (used.has(port)) port++; return port; };
 const saveEditor = async () => {
   if (props.installLocked || loading.value || (needsXrayRuntime(editor.protocol) && !adapterAvailable.value)) return;
-  await editorRef.value?.validate();
+  editorError.value = "";
+  if (!await editorRef.value?.validate().catch(() => false)) return;
   if (props.installLocked) return;
   const copy = { ...editor, name: editor.name.trim(), address: editor.address.trim() };
   if (copy.protocol === "hy2" && hy2Credential.value) {
     const credentials = parseHY2Credentials(hy2Credential.value);
     if (!credentials) {
-      ElMessage.error(t("xray.hy2.hy2CredentialsRequired"));
+      editorError.value = t("xray.hy2.hy2CredentialsRequired");
       return;
     }
     Object.assign(copy, credentials);
   }
   if ((copy.protocol === "hy2" || copy.protocol === "vless") && copy.caMode === "shared" && !status.ca.valid) {
-    ElMessage.error(t("xray.trust.notSet"));
+    editorError.value = t("xray.trust.notSet");
     return;
   }
   if (copy.caMode !== "custom") delete copy.caPem;
   const validationError = validateOutboundEditor(copy, settings.outbounds, editingId.value);
   if (validationError) {
-    ElMessage.error(validationLabel(validationError));
+    editorError.value = validationLabel(validationError);
     return;
   }
   const index = settings.outbounds.findIndex(item => item.id === editingId.value);
@@ -269,12 +245,11 @@ const saveEditor = async () => {
   } catch (error) {
     if (index >= 0 && previous) settings.outbounds.splice(index, 1, previous);
     else settings.outbounds.pop();
-    throw error;
+    editorError.value = status.lastApplyError || (error instanceof Error ? error.message : t("hysteria.configNotConfirmed"));
   }
 };
 const removeOutbound = async (outbound: XrayOutbound) => { await ElMessageBox.confirm(t("xray.deleteConfirm", { name: outbound.name }), t("common.confirm")); if (props.installLocked || loading.value) return; const index = settings.outbounds.findIndex(item => item.id === outbound.id); if (index < 0) return; const before = settings.outbounds.map(item => ({ ...item })); settings.outbounds.splice(index, 1); dirty.value = true; try { await saveAndApply(); } catch (error) { try { await saveXrayDraftApi({ ...settings, outbounds: before }); await load(); } catch { await load(); } throw error; } };
 const saveAndApply = async () => { loading.value = true; try { await saveXrayDraftApi(settings); await applyXrayApi(); dirty.value = false; ElMessage.success(t("xray.applied")); await load(); } catch (error) { dirty.value = true; await refreshStatus(); throw error; } finally { loading.value = false; } };
-const runAction = async (action: "start" | "stop" | "restart") => { if (action === "stop") await ElMessageBox.confirm(t("xray.stopConfirm"), t("common.confirm")); if (props.installLocked || loading.value) return; loading.value = true; try { if (action === "start") await startXrayApi(); else if (action === "stop") await stopXrayApi(); else await restartXrayApi(); ElMessage.success(t("common.success")); await refreshStatus(); } finally { loading.value = false; } };
 const testOutbound = async (outbound: XrayOutbound) => {
   if (props.installLocked || loading.value) return;
   testing[outbound.id] = true;
@@ -381,8 +356,8 @@ const selectNodeCA = async (file: UploadFile) => {
     ElMessage.error(t("xray.trust.readFailed"));
   }
 };
-watch(() => props.installLocked, locked => {
-  if (!locked) void load().catch(() => {});
+watch(() => [props.installLocked, props.active], ([locked, active]) => {
+  if (!locked && active) void load().catch(() => {});
 }, { immediate: true });
 onMounted(() => {
   testClockTimer = window.setInterval(() => {
@@ -397,26 +372,13 @@ onUnmounted(() => {
 
 <style scoped>
 .node-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.shared-certificate { width: 100%; overflow-wrap: anywhere; }
 .custom-certificate { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
 .summary-tile { display: grid; gap: 7px; padding: 14px 16px; }
 .summary-value { font-size: 25px; font-weight: 740; font-variant-numeric: tabular-nums; }
-.section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 .section-subtitle, .field-help, .detail, .muted { color: var(--el-text-color-secondary); font-size: 12px; }
-.status-block {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-height: 42px;
-  padding: 8px 11px;
-  background: var(--hui-canvas);
-  border-radius: var(--hui-radius-sm);
-}
-.status-block > span:first-child { color: var(--hui-muted); }
-.status-block strong { overflow-wrap: anywhere; }
-.status-error, .service-actions, .advanced-form, .apply-time { margin-top: 16px; }
+.shared-ca-button, .apply-time { margin-top: 16px; }
 .apply-time { color: var(--el-text-color-secondary); font-size: 13px; }
 .success-text { color: var(--el-color-success); }
 .danger-text { color: var(--el-color-danger); }
@@ -430,9 +392,7 @@ onUnmounted(() => {
 .truncate-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty-state { padding: 28px 0; color: var(--el-text-color-secondary); }
 @media (max-width: 768px) {
-  .section-header { flex-wrap: wrap; }
   .node-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .status-block { margin-bottom: 5px; }
   .outbound-table :deep(.node-actions-cell .el-button) { display: block; margin: 0; min-height: 28px; }
 }
 </style>

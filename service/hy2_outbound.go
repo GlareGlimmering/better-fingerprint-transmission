@@ -2,16 +2,13 @@ package service
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,12 +27,8 @@ import (
 )
 
 const (
-	hy2AdapterUser    = "bft"
-	hy2ProbeTTL       = 5 * time.Minute
-	hy2ProbeAddress   = "127.0.0.2:18765"
-	hy2ProbeRequest   = "BFT-PROBE/1 "
-	hy2ProbeResponse  = "BFT-OK/1 "
-	hy2ProbeNonceSize = 32
+	hy2AdapterUser = "bft"
+	hy2ProbeTTL    = 5 * time.Minute
 )
 
 var hy2Identity = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
@@ -65,15 +58,6 @@ func validateHY2Outbound(node bo.XrayManagedOutbound) error {
 	}
 	if !validDomain(node.TLSSNI) {
 		return errors.New("HY2 requires a DNS certificate name")
-	}
-	if node.ProbeTCP == "" && node.ProbeUDP == "" {
-		return nil
-	}
-	for _, target := range []string{node.ProbeTCP, node.ProbeUDP} {
-		addr, err := netip.ParseAddrPort(target)
-		if err != nil || addr.Port() == 0 || addr.Addr().Zone() != "" || addr.Addr().IsMulticast() || addr.Addr().IsUnspecified() {
-			return errors.New("HY2 TCP and UDP probes require unicast IP:port echo endpoints")
-		}
 	}
 	return nil
 }
@@ -302,8 +286,12 @@ func (a *hy2Adapter) status() (string, bool) {
 	return a.state, a.state == "listening" && time.Since(a.tcp) < hy2ProbeTTL && time.Since(a.udp) < hy2ProbeTTL
 }
 
-func (a *hy2Adapter) test(result vo.XrayTestVo) vo.XrayTestVo {
+func (a *hy2Adapter) test(result vo.XrayTestVo, tcpTest func(string, string, string, time.Duration) (string, error), udpTest func(string, string, string, time.Duration) error) vo.XrayTestVo {
 	start := time.Now()
+	if !result.Supported {
+		result.Error = "unsupported connectivity test protocol"
+		return result
+	}
 	a.mu.Lock()
 	pid, generation, state := a.pid, a.generation, a.state
 	a.mu.Unlock()
@@ -314,7 +302,14 @@ func (a *hy2Adapter) test(result vo.XrayTestVo) vo.XrayTestVo {
 		return result
 	}
 	result.LocalProxyAvailable = true
-	err = hy2EchoProbe(a.node, result.Protocol, 4*time.Second)
+	proxy := hy2SOCKSAddress(a.node)
+	const timeout = 8 * time.Second
+	var exitIP string
+	if result.Protocol == "tcp" {
+		exitIP, err = tcpTest(proxy, hy2AdapterUser, a.node.LocalSecret, timeout)
+	} else {
+		err = udpTest(proxy, hy2AdapterUser, a.node.LocalSecret, timeout)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if pid != a.pid || generation != a.generation {
@@ -327,6 +322,8 @@ func (a *hy2Adapter) test(result vo.XrayTestVo) vo.XrayTestVo {
 		a.state = "listening"
 		result.RemoteConnectivity = true
 		result.LatencyMs = time.Since(start).Milliseconds()
+		result.ExitIP = exitIP
+		result.ExitIdentityVerified = net.ParseIP(exitIP) != nil
 	} else {
 		result.Error = "tcp_probe_failed"
 		if result.Protocol == "udp" {
@@ -342,52 +339,6 @@ func (a *hy2Adapter) test(result vo.XrayTestVo) vo.XrayTestVo {
 		a.udp = tested
 	}
 	return result
-}
-
-func hy2EchoProbe(node bo.XrayManagedOutbound, protocol string, timeout time.Duration) error {
-	nonce := make([]byte, hy2ProbeNonceSize)
-	if _, err := rand.Read(nonce); err != nil {
-		return err
-	}
-	target, request, expected, err := hy2ProbePacket(node, protocol, nonce)
-	if err != nil {
-		return err
-	}
-	proxy := hy2SOCKSAddress(node)
-	if protocol == "tcp" {
-		conn, err := socks5TCPConnectAuth(proxy, target.Addr().String(), target.Port(), hy2AdapterUser, node.LocalSecret, timeout)
-		if err != nil {
-			return err
-		}
-		defer conn.Close()
-		_ = conn.SetDeadline(time.Now().Add(timeout))
-		if _, err := conn.Write(request); err != nil {
-			return err
-		}
-		reply := make([]byte, len(expected))
-		if _, err := io.ReadFull(conn, reply); err != nil || !bytes.Equal(reply, expected) {
-			return errors.New("TCP echo did not match")
-		}
-		return nil
-	}
-	return socks5UDPExchange(proxy, hy2AdapterUser, node.LocalSecret, target.Addr().String(), target.Port(), request, timeout, true, func(reply []byte) error {
-		if !bytes.Equal(reply, expected) {
-			return errors.New("UDP echo did not match")
-		}
-		return nil
-	})
-}
-
-func hy2ProbePacket(node bo.XrayManagedOutbound, protocol string, nonce []byte) (netip.AddrPort, []byte, []byte, error) {
-	if node.ProbeTCP == "" && node.ProbeUDP == "" {
-		return netip.MustParseAddrPort(hy2ProbeAddress), append([]byte(hy2ProbeRequest), nonce...), append([]byte(hy2ProbeResponse), nonce...), nil
-	}
-	endpoint := node.ProbeTCP
-	if protocol == "udp" {
-		endpoint = node.ProbeUDP
-	}
-	target, err := netip.ParseAddrPort(endpoint)
-	return target, nonce, nonce, err
 }
 
 func persistActiveOutboundNodes(settings bo.XraySettings) error {

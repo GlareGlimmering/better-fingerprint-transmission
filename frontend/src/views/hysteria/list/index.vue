@@ -7,7 +7,7 @@
     <header class="hui-page-heading">
       <h1>{{ $t("route.hysteriaList") }}</h1>
       <div class="hui-actions">
-        <el-button type="primary" :icon="Select" :loading="savingConfig" :disabled="lifecycleLoading" @click="submitForm">
+        <el-button type="primary" :icon="Select" :loading="savingConfig" :disabled="!savedConfig || lifecycleLoading" @click="submitForm">
           {{ $t("common.save") }}
         </el-button>
       </div>
@@ -23,7 +23,295 @@
       @close="configSaveError = ''"
     />
 
-    <el-card shadow="never" class="hui-panel hy2-configuration">
+    <el-form
+      ref="dataFormRef"
+      :rules="dataFormRules"
+      label-position="top"
+      :model="dataForm"
+      class="transport-config-form"
+    >
+      <el-card shadow="never" class="hui-panel tls-panel">
+        <template #header><h2 class="hui-section-title">{{ $t("hysteria.groups.tls") }}</h2></template>
+        <el-alert v-if="tlsMissing" :title="tlsMissing" type="warning" :closable="false" show-icon class="mb-3" />
+        <el-tooltip
+          :content="$t('hysteria.config.tlsType')"
+          placement="bottom"
+        >
+          <el-form-item label="tls.type" prop="tls.type">
+            <el-select v-model="tlsType" style="width: 100%">
+              <el-option
+                v-for="item in tlsTypes"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'tls'"
+          :content="$t('hysteria.config.tls.cert')"
+          placement="bottom"
+        >
+          <el-form-item label="cert" prop="tls.cert">
+            <el-input
+              v-model="dataForm.tls.cert"
+              style="width: 50%"
+              clearable
+            />
+            <el-upload
+              style="height: 32px"
+              ref="uploadCrtFile"
+              action=""
+              :file-list="crtFileList"
+              :http-request="uploadCertFile"
+              accept=".crt"
+              :before-upload="
+                () => {
+                  crtFileList = [];
+                }
+              "
+              :show-file-list="false"
+              :limit="1"
+            >
+              <template #trigger>
+                <el-button>{{ t("config.uploadCrtFile") }}</el-button>
+              </template>
+            </el-upload>
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'tls'"
+          :content="$t('hysteria.config.tls.key')"
+          placement="bottom"
+        >
+          <el-form-item label="key" prop="tls.key">
+            <el-input
+              v-model="dataForm.tls.key"
+              style="width: 50%"
+              clearable
+            />
+            <el-upload
+              style="height: 32px"
+              ref="uploadKeyFile"
+              action=""
+              :file-list="keyFileList"
+              :http-request="uploadCertFile"
+              accept=".key"
+              :before-upload="
+                () => {
+                  keyFileList = [];
+                }
+              "
+              :show-file-list="false"
+              :limit="1"
+            >
+              <template #trigger>
+                <el-button>{{ t("config.uploadKeyFile") }}</el-button>
+              </template>
+            </el-upload>
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'tls'"
+          :content="$t('hysteria.config.tls.sniGuard')"
+          placement="bottom"
+        >
+          <el-form-item label="sniGuard" prop="tls.sniGuard">
+            <el-select
+              v-model="dataForm.tls.sniGuard"
+              style="width: 100%"
+              clearable
+            >
+              <el-option
+                v-for="item in tlsSniGuards"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme'"
+          :content="$t('hysteria.config.acme.domains')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.domains" prop="acme.domains">
+            <imputMultiple :tags="dataForm.acme.domains" />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme'"
+          :content="$t('hysteria.config.acme.email')"
+          placement="bottom"
+        >
+          <el-form-item :label="$t('hysteria.acmeContact')" prop="acme.email">
+            <el-input v-model="dataForm.acme.email" clearable />
+          </el-form-item>
+        </el-tooltip>
+        <el-form-item v-if="tlsType === 'acme'" :label="$t('hysteria.acmeIssuer')" prop="acme.ca">
+          <el-select v-model="dataForm.acme.ca" style="width: 100%">
+            <el-option
+              v-for="item in acmeCas"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+            <el-option v-if="advancedMode || dataForm.acme.ca === 'letsencrypt-staging'"
+              :label="$t('hysteria.acmeStaging')" value="letsencrypt-staging" :disabled="!advancedMode" />
+          </el-select>
+          <p v-if="dataForm.acme.ca === 'letsencrypt-staging'" class="hui-section-description">
+            {{ $t("hysteria.acmeStagingHelp") }}
+          </p>
+        </el-form-item>
+        <el-tooltip
+          v-if="tlsType === 'acme'"
+          :content="$t('hysteria.config.acme.listenHost')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.listenHost" prop="acme.listenHost">
+            <el-input v-model="dataForm.acme.listenHost" clearable />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme'"
+          :content="$t('hysteria.config.acme.dir')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.dir" prop="acme.dir">
+            <el-input v-model="dataForm.acme.dir" clearable />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme'"
+          :content="$t('hysteria.config.acme.type')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.type" prop="acme.type">
+            <el-select
+              v-model="dataForm.acme.type"
+              style="width: 100%"
+              clearable
+            >
+              <el-option
+                v-for="item in acmeTypes"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme' && dataForm.acme.type === 'http'"
+          :content="$t('hysteria.config.acme.http.altPort')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.http.altPort" prop="acme.http.altPort">
+            <el-input
+              v-model.number="dataForm.acme.http.altPort"
+              clearable
+            />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme' && dataForm.acme.type === 'tls'"
+          :content="$t('hysteria.config.acme.tls.altPort')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.tls.altPort" prop="acme.tls.altPort">
+            <el-input
+              v-model.number="dataForm.acme.tls.altPort"
+              clearable
+            />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme' && dataForm.acme.type === 'dns'"
+          :content="$t('hysteria.config.acme.dns.name')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.dns.name" prop="acme.dns.name">
+            <el-select v-model="dataForm.acme.dns.name" style="width: 100%" @change="onACMEDNSProviderChange">
+              <el-option
+                v-for="item in dnsNames"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme' && dataForm.acme.type === 'dns'"
+          :content="$t('hysteria.config.acme.dns.config')"
+          placement="bottom"
+        >
+          <el-form-item :label="dataForm.acme.dns.name === 'worker' ? $t('hysteria.workerCredentialsLabel') : 'acme.dns.config'" prop="acme.dns.config">
+            <p>{{ $t(dataForm.acme.dns.name === 'worker' ? 'hysteria.workerCredentialsHelp' : 'hysteria.providerCredentialsHelp') }}</p>
+            <worker-credentials
+              v-if="dataForm.acme.dns.name === 'worker'"
+              v-model="dataForm.acme.dns.config"
+            />
+            <dns-credentials
+              v-else
+              v-model="dataForm.acme.dns.config"
+              :provider="dataForm.acme.dns.name"
+            />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme' && !dataForm.acme.type"
+          :content="$t('hysteria.config.acme.disableHTTP')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.disableHTTP" prop="acme.disableHTTP">
+            <el-switch v-model="dataForm.acme.disableHTTP" />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme' && !dataForm.acme.type"
+          :content="$t('hysteria.config.acme.disableTLSALPN')"
+          placement="bottom"
+        >
+          <el-form-item
+            label="acme.disableTLSALPN"
+            prop="acme.disableTLSALPN"
+          >
+            <el-switch v-model="dataForm.acme.disableTLSALPN" />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme' && !dataForm.acme.type"
+          :content="$t('hysteria.config.acme.altHTTPPort')"
+          placement="bottom"
+        >
+          <el-form-item label="acme.altHTTPPort" prop="acme.altHTTPPort">
+            <el-input
+              v-model.number="dataForm.acme.altHTTPPort"
+              clearable
+            />
+          </el-form-item>
+        </el-tooltip>
+        <el-tooltip
+          v-if="tlsType === 'acme' && !dataForm.acme.type"
+          :content="$t('hysteria.config.acme.altTLSALPNPort')"
+          placement="bottom"
+        >
+          <el-form-item
+            label="acme.altTLSALPNPort"
+            prop="acme.altTLSALPNPort"
+          >
+            <el-input
+              v-model.number="dataForm.acme.altTLSALPNPort"
+              clearable
+            />
+          </el-form-item>
+        </el-tooltip>
+      </el-card>
+
+      <el-card v-if="advancedMode" shadow="never" class="hui-panel">
       <el-alert
         :type="routingStatus.ready ? 'success' : 'warning'"
         :closable="false"
@@ -36,17 +324,9 @@
         :description="routingStatusDescription"
         style="margin-bottom: 16px"
       />
-
-      <el-form
-        ref="dataFormRef"
-        :rules="dataFormRules"
-        label-position="top"
-        :model="dataForm"
-      >
         <div class="config-workspace">
           <el-collapse v-model="expandedGroups" class="config-navigation">
             <el-collapse-item :title="$t('hysteria.groups.tls')" name="tls">
-              <button type="button" :class="configNavClass('tls')" @click="activeName = 'tls'">{{ $t("hysteria.tls") }}</button>
               <button type="button" :class="configNavClass('ech')" @click="activeName = 'ech'">
                 <span>{{ $t("hysteria.ech") }}</span><el-switch v-model="ech" @click.stop @change="handleOptionalToggle('ech', $event)" />
               </button>
@@ -100,286 +380,6 @@
             </el-collapse-item>
           </el-collapse>
           <el-tabs v-model="activeName" class="tabs config-editor">
-          <el-tab-pane :label="$t('hysteria.tls')" name="tls">
-            <el-alert v-if="tlsMissing" :title="tlsMissing" type="warning" :closable="false" show-icon class="mb-3" />
-            <el-tooltip
-              :content="$t('hysteria.config.tlsType')"
-              placement="bottom"
-            >
-              <el-form-item label="tls.type" prop="tls.type">
-                <el-select v-model="tlsType" style="width: 100%">
-                  <el-option
-                    v-for="item in tlsTypes"
-                    :key="item"
-                    :label="item"
-                    :value="item"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'tls'"
-              :content="$t('hysteria.config.tls.cert')"
-              placement="bottom"
-            >
-              <el-form-item label="cert" prop="tls.cert">
-                <el-input
-                  v-model="dataForm.tls.cert"
-                  style="width: 50%"
-                  clearable
-                />
-                <el-upload
-                  style="height: 32px"
-                  ref="uploadCrtFile"
-                  action=""
-                  :file-list="crtFileList"
-                  :http-request="uploadCertFile"
-                  accept=".crt"
-                  :before-upload="
-                    () => {
-                      crtFileList = [];
-                    }
-                  "
-                  :show-file-list="false"
-                  :limit="1"
-                >
-                  <template #trigger>
-                    <el-button>{{ t("config.uploadCrtFile") }}</el-button>
-                  </template>
-                </el-upload>
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'tls'"
-              :content="$t('hysteria.config.tls.key')"
-              placement="bottom"
-            >
-              <el-form-item label="key" prop="tls.key">
-                <el-input
-                  v-model="dataForm.tls.key"
-                  style="width: 50%"
-                  clearable
-                />
-                <el-upload
-                  style="height: 32px"
-                  ref="uploadKeyFile"
-                  action=""
-                  :file-list="keyFileList"
-                  :http-request="uploadCertFile"
-                  accept=".key"
-                  :before-upload="
-                    () => {
-                      keyFileList = [];
-                    }
-                  "
-                  :show-file-list="false"
-                  :limit="1"
-                >
-                  <template #trigger>
-                    <el-button>{{ t("config.uploadKeyFile") }}</el-button>
-                  </template>
-                </el-upload>
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'tls'"
-              :content="$t('hysteria.config.tls.sniGuard')"
-              placement="bottom"
-            >
-              <el-form-item label="sniGuard" prop="tls.sniGuard">
-                <el-select
-                  v-model="dataForm.tls.sniGuard"
-                  style="width: 100%"
-                  clearable
-                >
-                  <el-option
-                    v-for="item in tlsSniGuards"
-                    :key="item"
-                    :label="item"
-                    :value="item"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme'"
-              :content="$t('hysteria.config.acme.domains')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.domains" prop="acme.domains">
-                <imputMultiple :tags="dataForm.acme.domains" />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme'"
-              :content="$t('hysteria.config.acme.email')"
-              placement="bottom"
-            >
-              <el-form-item :label="$t('hysteria.acmeContact')" prop="acme.email">
-                <el-input v-model="dataForm.acme.email" clearable />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme'"
-              :content="$t('hysteria.config.acme.ca')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.ca" prop="acme.ca">
-                <el-select v-model="dataForm.acme.ca" style="width: 100%">
-                  <el-option
-                    v-for="item in acmeCas"
-                    :key="item"
-                    :label="item"
-                    :value="item"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme'"
-              :content="$t('hysteria.config.acme.listenHost')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.listenHost" prop="acme.listenHost">
-                <el-input v-model="dataForm.acme.listenHost" clearable />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme'"
-              :content="$t('hysteria.config.acme.dir')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.dir" prop="acme.dir">
-                <el-input v-model="dataForm.acme.dir" clearable />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme'"
-              :content="$t('hysteria.config.acme.type')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.type" prop="acme.type">
-                <el-select
-                  v-model="dataForm.acme.type"
-                  style="width: 100%"
-                  clearable
-                >
-                  <el-option
-                    v-for="item in acmeTypes"
-                    :key="item"
-                    :label="item"
-                    :value="item"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme' && dataForm.acme.type === 'http'"
-              :content="$t('hysteria.config.acme.http.altPort')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.http.altPort" prop="acme.http.altPort">
-                <el-input
-                  v-model.number="dataForm.acme.http.altPort"
-                  clearable
-                />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme' && dataForm.acme.type === 'tls'"
-              :content="$t('hysteria.config.acme.tls.altPort')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.tls.altPort" prop="acme.tls.altPort">
-                <el-input
-                  v-model.number="dataForm.acme.tls.altPort"
-                  clearable
-                />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme' && dataForm.acme.type === 'dns'"
-              :content="$t('hysteria.config.acme.dns.name')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.dns.name" prop="acme.dns.name">
-                <el-select v-model="dataForm.acme.dns.name" style="width: 100%" @change="onACMEDNSProviderChange">
-                  <el-option
-                    v-for="item in dnsNames"
-                    :key="item"
-                    :label="item"
-                    :value="item"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme' && dataForm.acme.type === 'dns'"
-              :content="$t('hysteria.config.acme.dns.config')"
-              placement="bottom"
-            >
-              <el-form-item :label="dataForm.acme.dns.name === 'worker' ? $t('hysteria.workerCredentialsLabel') : 'acme.dns.config'" prop="acme.dns.config">
-                <p>{{ $t(dataForm.acme.dns.name === 'worker' ? 'hysteria.workerCredentialsHelp' : 'hysteria.providerCredentialsHelp') }}</p>
-                <worker-credentials
-                  v-if="dataForm.acme.dns.name === 'worker'"
-                  v-model="dataForm.acme.dns.config"
-                />
-                <dns-credentials
-                  v-else
-                  v-model="dataForm.acme.dns.config"
-                  :provider="dataForm.acme.dns.name"
-                />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme' && !dataForm.acme.type"
-              :content="$t('hysteria.config.acme.disableHTTP')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.disableHTTP" prop="acme.disableHTTP">
-                <el-switch v-model="dataForm.acme.disableHTTP" />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme' && !dataForm.acme.type"
-              :content="$t('hysteria.config.acme.disableTLSALPN')"
-              placement="bottom"
-            >
-              <el-form-item
-                label="acme.disableTLSALPN"
-                prop="acme.disableTLSALPN"
-              >
-                <el-switch v-model="dataForm.acme.disableTLSALPN" />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme' && !dataForm.acme.type"
-              :content="$t('hysteria.config.acme.altHTTPPort')"
-              placement="bottom"
-            >
-              <el-form-item label="acme.altHTTPPort" prop="acme.altHTTPPort">
-                <el-input
-                  v-model.number="dataForm.acme.altHTTPPort"
-                  clearable
-                />
-              </el-form-item>
-            </el-tooltip>
-            <el-tooltip
-              v-if="tlsType === 'acme' && !dataForm.acme.type"
-              :content="$t('hysteria.config.acme.altTLSALPNPort')"
-              placement="bottom"
-            >
-              <el-form-item
-                label="acme.altTLSALPNPort"
-                prop="acme.altTLSALPNPort"
-              >
-                <el-input
-                  v-model.number="dataForm.acme.altTLSALPNPort"
-                  clearable
-                />
-              </el-form-item>
-            </el-tooltip>
-          </el-tab-pane>
           <el-tab-pane :label="$t('hysteria.extension')" name="extension">
             <el-tooltip
               :content="$t('hysteria.config.remark')"
@@ -1164,8 +1164,8 @@
           </el-tab-pane>
           </el-tabs>
         </div>
-      </el-form>
-    </el-card>
+      </el-card>
+    </el-form>
 
     <el-card shadow="never" class="hui-panel lifecycle-panel">
       <template #header>
@@ -1236,7 +1236,7 @@
 
       <el-alert
         :title="$t('hysteria.lifecycleNotice')"
-        type="info"
+        type="warning"
         :closable="false"
         show-icon
       />
@@ -1324,7 +1324,10 @@ const aclTypes = ref<string[]>(["file", "inline"]);
 const onACMEDNSProviderChange = () => {
   if (dataForm.value.acme?.dns) dataForm.value.acme.dns.config = {};
 };
-const acmeCas = ref<string[]>(["zerossl", "letsencrypt", "letsencrypt-staging"]);
+const acmeCas = [
+  { value: "zerossl", label: "ZeroSSL" },
+  { value: "letsencrypt", label: "Let's Encrypt" },
+];
 const acmeTypes = ref<string[]>(["http", "tls", "dns"]);
 const dnsNames = ref<string[]>([
   "cloudflare",
@@ -1346,7 +1349,7 @@ const state = reactive({
     clashExtension: "",
   },
   dataForm: { ...defaultHysteria2ServerConfig } as Hysteria2ServerConfig,
-  activeName: "tls",
+  activeName: "extension",
   expandedGroups: ["basic", "tls", "authTraffic", "performance"],
   tlsType: "acme",
   aclType: "inline",
@@ -1478,12 +1481,13 @@ const handleOptionalToggle = (
 };
 
 const savingConfig = ref(false);
+const savedConfig = shallowRef<Hysteria2ServerConfig>();
 const configSaveError = ref("");
 let pageClosed = false;
 onBeforeUnmount(() => { pageClosed = true; });
 
 const submitForm = async () => {
-  if (savingConfig.value || state.lifecycleLoading) return;
+  if (!savedConfig.value || savingConfig.value || state.lifecycleLoading) return;
   if (!await dataFormRef.value.validate().catch(() => false) ||
       savingConfig.value || state.lifecycleLoading || pageClosed) return;
 
@@ -1496,14 +1500,15 @@ const submitForm = async () => {
     state.dataForm,
     optionalFeatureState(),
     state.tlsType,
-    state.aclType
+    state.aclType,
+    advancedMode.value ? undefined : savedConfig.value
   );
 
   savingConfig.value = true;
   configSaveError.value = "";
   let awaitingResult = false;
   try {
-    await updateConfigsApi({ configUpdateDtos: configs });
+    if (advancedMode.value) await updateConfigsApi({ configUpdateDtos: configs });
     if (pageClosed) return;
     awaitingResult = true;
     const { data: job } = await beginHysteria2ConfigApplyApi(params);
@@ -1552,6 +1557,7 @@ const setConfig = () => {
   const hysteriaSettings = getHysteria2ConfigApi().then((response) => {
     const data = response.data;
     if (data) {
+      savedConfig.value = data;
       state.tlsType = data?.tls ? "tls" : "acme";
       state.aclType = data?.acl?.inline ? "inline" : "file";
 
@@ -1676,6 +1682,7 @@ const uploadCertFile = async (params: UploadRequestOptions) => {
 };
 
 const route = useRoute();
+const advancedMode = computed(() => route.query.advanced === "1" || route.query.section === "outbounds");
 watch(() => route.query.section, section => {
   if (section === "outbounds") {
     state.activeName = "outbounds";
@@ -1710,6 +1717,11 @@ onMounted(() => {
 .lifecycle-toolbar :deep(.el-form-item) { margin: 0 12px 10px 0; }
 .kernel-select { width: 174px; }
 
+.transport-config-form { display: grid; gap: 18px; min-width: 0; }
+.tls-panel :deep(.el-form-item__content) { gap: 8px; }
+@media (width <= 600px) {
+  .tls-panel :deep(.el-form-item__content > .el-input) { width: 100% !important; }
+}
 
 .config-workspace {
   display: grid;

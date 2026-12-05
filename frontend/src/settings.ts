@@ -39,7 +39,7 @@ const defaultSettings: DefaultSettings = {
    * dark:暗黑模式
    * light: 明亮模式
    */
-  theme: "dark",
+  theme: "light",
   size: "default", // default |large |small
   language: "en", // zh-cn| en
 };

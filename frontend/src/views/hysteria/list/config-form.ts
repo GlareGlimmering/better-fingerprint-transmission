@@ -28,12 +28,10 @@ export function buildHysteria2ConfigPayload(
   source: Hysteria2ServerConfig,
   enabled: Hysteria2OptionalFeatures,
   tlsType: string,
-  aclType: string
+  aclType: string,
+  savedConfig?: Hysteria2ServerConfig
 ): Hysteria2ServerConfig {
   const payload = copyConfig(source);
-
-  if (payload.obfs?.type === "salamander") delete payload.obfs.gecko;
-  if (payload.obfs?.type === "gecko") delete payload.obfs.salamander;
 
   if (tlsType === "tls") {
     delete payload.acme;
@@ -44,6 +42,18 @@ export function buildHysteria2ConfigPayload(
     if (acmeType !== "tls") delete payload.acme?.tls;
     if (acmeType !== "dns") delete payload.acme?.dns;
   }
+
+  if (savedConfig) {
+    const saved = copyConfig(savedConfig);
+    delete saved.tls;
+    delete saved.acme;
+    if (payload.tls) saved.tls = payload.tls;
+    if (payload.acme) saved.acme = payload.acme;
+    return saved;
+  }
+
+  if (payload.obfs?.type === "salamander") delete payload.obfs.gecko;
+  if (payload.obfs?.type === "gecko") delete payload.obfs.salamander;
 
   if (payload.acl) {
     if (aclType === "inline") delete payload.acl.file;

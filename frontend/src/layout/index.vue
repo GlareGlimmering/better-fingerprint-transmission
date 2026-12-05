@@ -54,7 +54,7 @@ watch(() => route.path, closeMobileMenu);
   width: 100%;
   background: var(--hui-canvas);
   color: var(--hui-ink);
-  font-family: Inter, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--hui-font-sans);
 
   &.mobile.openSidebar {
     position: fixed;

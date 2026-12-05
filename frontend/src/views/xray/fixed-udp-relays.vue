@@ -15,7 +15,7 @@
     <el-alert v-if="!visible && saveError" type="error" :closable="false" :title="saveError" />
     <el-table v-loading="loading" :data="inventory?.relays ?? []" class="hui-table">
       <el-table-column prop="name" :label="$t('xray.name')" min-width="120" show-overflow-tooltip>
-        <template #default="{ row }"><RouteIcon kind="relay" />{{ row.name }}</template>
+        <template #default="{ row }"><el-button link type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor(row)"><RouteIcon kind="relay" />{{ row.name }}</el-button></template>
       </el-table-column>
       <el-table-column prop="addr" :label="$t('hysteria.relayEndpoint')" min-width="160" show-overflow-tooltip />
       <el-table-column :label="$t('common.operate')" min-width="136">

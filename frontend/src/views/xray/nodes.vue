@@ -13,10 +13,13 @@
     </section>
     <el-tabs v-model="activeLane" class="route-tabs">
       <el-tab-pane :label="$t('xray.standardRoutes')" name="standard" lazy>
-        <StandardRoutes :install-locked="installLocked" :install-failed="installResult?.state === 'failed'" @install="install" />
+        <StandardRoutes :install-locked="installLocked" :active="activeLane === 'standard'" @open-runtime="activeLane = 'runtime'" />
       </el-tab-pane>
       <el-tab-pane :label="$t('xray.strictRoutes')" name="strict" lazy>
         <FixedUDPRelays :install-locked="installLocked" />
+      </el-tab-pane>
+      <el-tab-pane :label="$t('xray.runtimeTab')" name="runtime" lazy>
+        <OutboundRuntime :install-locked="installLocked" :install-failed="installResult?.state === 'failed'" @install="install" />
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -25,6 +28,7 @@
 <script setup lang="ts">
 import { beginXrayInstallApi, getXrayInstallStatusApi, type XrayInstallResult } from "@/api/xray";
 import FixedUDPRelays from "./fixed-udp-relays.vue";
+import OutboundRuntime from "./runtime.vue";
 
 const StandardRoutes = defineAsyncComponent(() => import("./index.vue"));
 const activeLane = ref("standard");

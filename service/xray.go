@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -952,7 +953,9 @@ func TestXrayOutbound(id, protocol string) vo.XrayTestVo {
 	}
 	if outbound.Protocol == "hy2" {
 		if adapter := hy2Adapters.lookup(outbound); adapter != nil {
-			return adapter.test(result)
+			return adapter.test(result, testTCPViaSOCKSAuth, func(proxy, username, password string, timeout time.Duration) error {
+				return socks5UDPQueryTo(proxy, username, password, xrayUDPTestHost, xrayUDPTestPort, timeout, true)
+			})
 		}
 		result.Error = "adapter_down"
 		return result
@@ -1018,17 +1021,21 @@ func testXrayTCPViaSOCKS(proxyAddress string, timeout time.Duration) (string, er
 }
 
 func testTCPViaSOCKSAuth(proxyAddress, username, password string, timeout time.Duration) (string, error) {
-	conn, err := socks5TCPConnectAuth(proxyAddress, xrayTCPTestHost, xrayTCPTestPort, username, password, timeout)
+	return testHTTPSExitIP(proxyAddress, username, password, xrayTCPTestHost, xrayTCPTestPort, timeout, nil)
+}
+
+func testHTTPSExitIP(proxyAddress, username, password, host string, port uint16, timeout time.Duration, roots *x509.CertPool) (string, error) {
+	conn, err := socks5TCPConnectAuth(proxyAddress, host, port, username, password, timeout)
 	if err != nil {
 		return "", err
 	}
 	defer conn.Close()
-	tlsConn := tls.Client(conn, &tls.Config{ServerName: xrayTCPTestHost, MinVersion: tls.VersionTLS12})
+	tlsConn := tls.Client(conn, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, RootCAs: roots})
 	_ = tlsConn.SetDeadline(time.Now().Add(timeout))
 	if err := tlsConn.Handshake(); err != nil {
 		return "", fmt.Errorf("TLS through SOCKS failed: %w", err)
 	}
-	if _, err := fmt.Fprintf(tlsConn, "GET /?format=text HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", xrayTCPTestHost); err != nil {
+	if _, err := fmt.Fprintf(tlsConn, "GET /?format=text HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", host); err != nil {
 		return "", fmt.Errorf("request exit identity through SOCKS: %w", err)
 	}
 	response, err := http.ReadResponse(bufio.NewReader(tlsConn), nil)
@@ -1239,8 +1246,12 @@ func socks5UDPQuery(proxyAddress string, timeout time.Duration) error {
 }
 
 func socks5UDPQueryAuth(proxyAddress, username, password string, timeout time.Duration) error {
+	return socks5UDPQueryTo(proxyAddress, username, password, xrayUDPTestHost, xrayUDPTestPort, timeout, false)
+}
+
+func socks5UDPQueryTo(proxyAddress, username, password, host string, port uint16, timeout time.Duration, loopbackOnly bool) error {
 	id := uint16(time.Now().UnixNano())
-	return socks5UDPExchange(proxyAddress, username, password, xrayUDPTestHost, xrayUDPTestPort, buildDNSQuery(id), timeout, false, func(payload []byte) error {
+	return socks5UDPExchange(proxyAddress, username, password, host, port, buildDNSQuery(id), timeout, loopbackOnly, func(payload []byte) error {
 		if len(payload) < 12 || binary.BigEndian.Uint16(payload[:2]) != id || payload[2]&0x80 == 0 {
 			return errors.New("invalid DNS response through SOCKS5")
 		}

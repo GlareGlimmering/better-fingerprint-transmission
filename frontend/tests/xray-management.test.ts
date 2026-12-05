@@ -23,6 +23,7 @@ const api = readFileSync(
   new URL("../src/api/xray/index.ts", import.meta.url),
   "utf8"
 );
+const runtime = readFileSync(new URL("../src/views/xray/runtime.vue", import.meta.url), "utf8");
 
 test("HY2 requires relay credentials and CA without requiring diagnostic destinations", () => {
   const node = {
@@ -56,23 +57,31 @@ test("HY2 credential is split once and the editor offers the same certificate ch
   assert.match(api, /\/xray\/ca\/import/);
 });
 
+test("shared CA opens one dialog and its subject is scoped to shared mode", () => {
+  assert.match(component, /@click="sharedCADialogVisible = true"/);
+  assert.match(component, /<el-dialog v-model="sharedCADialogVisible"[\s\S]*?:on-change="uploadCA"[\s\S]*?v-model="sharedCAPath"/);
+  assert.match(component, /v-if="editor\.caMode === 'shared'" class="shared-certificate field-help">\s*\{\{ status\.ca\.valid \? status\.ca\.subject/);
+  assert.match(component, /caSet: outbound\.caMode === "custom" && !!outbound\.caSet/);
+});
+
 test("Xray page groups service, outbound, and configuration actions", () => {
-  assert.match(component, /xray\.serviceTitle/);
+  assert.match(runtime, /xray\.serviceTitle/);
+  assert.doesNotMatch(component, /xray\.serviceTitle/);
   assert.match(component, /xray\.outboundList/);
   assert.match(component, /xray\.configurationState/);
-  assert.match(component, /v-if="!status\.running"/);
+  assert.match(runtime, /v-if="!status\.running"/);
   assert.doesNotMatch(component, /xray\.advancedOperations/);
-  assert.match(component, /xray\.installKernel/);
+  assert.match(runtime, /xray\.installKernel/);
   assert.doesNotMatch(component, /xray\.saveDraft/);
   assert.doesNotMatch(component, /xray\.checkConfig/);
 });
 
 test("missing Xray runtime is explicit and cannot be started", () => {
-  assert.match(component, /status\.runtimeReady \? \$t\('xray\.tipStart'\)/);
-  assert.match(component, /:disabled="installLocked \|\| !status\.runtimeReady"/);
-  assert.match(component, /status\.runtimeState === "not_installed"/);
-  assert.match(component, /xray\.serviceMissingState/);
-  assert.match(component, /xray\.notAppliedState/);
+  assert.match(runtime, /status\.runtimeReady \? \$t\('xray\.tipStart'\)/);
+  assert.match(runtime, /:disabled="installLocked \|\| !status\.runtimeReady"/);
+  assert.match(runtime, /status\.runtimeState === "not_installed"/);
+  assert.match(runtime, /xray\.serviceMissingState/);
+  assert.match(runtime, /xray\.notAppliedState/);
 });
 
 test("each outbound exposes test edit delete and explanatory tooltips", () => {
@@ -131,7 +140,7 @@ test("native SOCKS5 tests are available without a running Xray", () => {
 
 test("Xray install is a single action and node edits keep applying automatically", () => {
   assert.doesNotMatch(component, /@click="(?:saveAndApply|saveDraft|validateConfig)"/);
-  assert.match(component, /emit\('install', settings\.version\)/);
+  assert.match(runtime, /emit\('install', version\)/);
   assert.match(api, /url: "\/xray\/installJob", method: "post"/);
 });
 
@@ -152,9 +161,9 @@ test("outbound page resumes the server-side installation and refreshes status af
   assert.match(nodes, /<el-progress[^>]+:indeterminate="true"/);
   assert.match(nodes, /installResult\?\.state === 'succeeded'/);
   assert.match(nodes, /installResult\?\.state === 'failed'/);
-  assert.match(component, /!installLocked && \(status\.error \|\| status\.lastApplyError\)/);
-  assert.match(component, /watch\(\(\) => props\.installLocked,[\s\S]*?if \(!locked\) void load\(/);
-  assert.match(component, /installFailed \? "xray\.retryInstall"/);
+  assert.match(runtime, /!installLocked && \(status\.error \|\| status\.lastApplyError\)/);
+  assert.match(component, /if \(!locked && active\) void load\(/);
+  assert.match(runtime, /installFailed \? "xray\.retryInstall"/);
 });
 
 test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => {
@@ -164,6 +173,7 @@ test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => 
   assert.match(nodes, /<el-tabs v-model="activeLane" class="route-tabs">/);
   assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.standardRoutes'\)" name="standard" lazy>\s*<StandardRoutes :install-locked="installLocked"/);
   assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays :install-locked="installLocked" \/>/);
+  assert.match(nodes, /name="runtime" lazy>\s*<OutboundRuntime/);
   assert.doesNotMatch(nodes, /el-collapse/);
   assert.doesNotMatch(nodes, /getXrayStatusApi|editor\.uuid/);
   assert.doesNotMatch(relay, /legacyAdapterAccounts|legacyAdapterCheckFailed/);
@@ -176,4 +186,15 @@ test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => 
   assert.match(relay, /await waitForHysteria2Job\(job, \(\) => pageClosed\)/);
   assert.match(relay, /result\.state === "failed"[\s\S]*?saveError\.value = result\.error/);
   assert.doesNotMatch(relay, /saveXrayDraftApi|applyXrayApi|getHysteria2ConfigApi/);
+});
+
+test("account rows and outbound tables use protocol-specific icons without an account search bar", () => {
+  const accounts = readFileSync(new URL("../src/views/account/list/index.vue", import.meta.url), "utf8");
+  const icon = readFileSync(new URL("../src/components/RouteIcon.vue", import.meta.url), "utf8");
+  assert.match(component, /<RouteIcon :kind="scope\.row\.protocol"\s*\/>/);
+  assert.match(accounts, /item\.type === "udprelay" \? "relay" : item\.type/);
+  assert.doesNotMatch(accounts, /account-filters|common\.search/);
+  for (const protocol of ["vless", "hy2", "socks5", "http", "relay"]) {
+    assert.match(icon, new RegExp(`kind === '${protocol}'`));
+  }
 });

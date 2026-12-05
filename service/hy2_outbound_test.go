@@ -10,9 +10,10 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"io"
 	"math/big"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -131,15 +132,8 @@ func TestHY2OutboundProbeCompatibility(t *testing.T) {
 		t.Fatalf("new node requires manual checks: %v", err)
 	}
 	node.ProbeTCP = legacy.Outbounds[0].ProbeTCP
-	if err := validateHY2Outbound(node); err == nil {
-		t.Fatal("accepted an incomplete legacy probe pair")
-	}
-	nonce := bytes.Repeat([]byte{42}, hy2ProbeNonceSize)
-	for _, protocol := range []string{"tcp", "udp"} {
-		target, request, expected, err := hy2ProbePacket(legacy.Outbounds[0], protocol, nonce)
-		if err != nil || target.Port() == 0 || !bytes.Equal(request, nonce) || !bytes.Equal(expected, nonce) {
-			t.Fatal("legacy probes did not retain the original echo format")
-		}
+	if err := validateHY2Outbound(node); err != nil {
+		t.Fatalf("historical echo addresses must not block node validation: %v", err)
 	}
 }
 
@@ -156,7 +150,7 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	node := hy2TestNode(t)
-	ca, stopExit, stopUDPEcho := startHY2TestExit(t, binary, &node)
+	ca, stopExit := startHY2TestExit(t, binary, &node)
 	node.HY2CA = ca
 	for _, scenario := range []struct {
 		name, want string
@@ -240,10 +234,53 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	const reportedIP = "192.0.2.17"
+	https := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(reportedIP))
+	}))
+	t.Cleanup(https.Close)
+	tlsRoots := x509.NewCertPool()
+	tlsRoots.AddCert(https.Certificate())
+	httpsPort := uint16(https.Listener.Addr().(*net.TCPAddr).Port)
+	dns, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dns.Close() })
+	go func() {
+		query := make([]byte, 512)
+		for {
+			n, peer, err := dns.ReadFrom(query)
+			if err != nil {
+				return
+			}
+			if n >= 12 {
+				query[2] |= 0x80
+				_, _ = dns.WriteTo(query[:n], peer)
+			}
+		}
+	}()
+	dnsPort := uint16(dns.LocalAddr().(*net.UDPAddr).Port)
+	test := func(protocol string) vo.XrayTestVo {
+		return adapter.test(vo.XrayTestVo{Protocol: protocol, Supported: true},
+			func(proxy, username, password string, _ time.Duration) (string, error) {
+				return testHTTPSExitIP(proxy, username, password, "127.0.0.1", httpsPort, 4*time.Second, tlsRoots)
+			},
+			func(proxy, username, password string, _ time.Duration) error {
+				return socks5UDPQueryTo(proxy, username, password, "127.0.0.1", dnsPort, 4*time.Second, true)
+			},
+		)
+	}
 	for _, protocol := range []string{"tcp", "udp"} {
-		result := TestXrayOutbound(node.ID, protocol)
+		result := test(protocol)
 		if !result.LocalProxyAvailable || !result.RemoteConnectivity {
-			t.Fatalf("%s echo failed: %+v", protocol, result)
+			t.Fatalf("%s diagnostic failed: %+v", protocol, result)
+		}
+		if protocol == "tcp" && (result.ExitIP != reportedIP || !result.ExitIdentityVerified) {
+			t.Fatal("HTTPS diagnostic did not report the observed exit IP")
+		}
+		if protocol == "udp" && (result.ExitIP != "" || result.ExitIdentityVerified) {
+			t.Fatal("UDP DNS diagnostic claimed to identify the exit IP")
 		}
 	}
 	if _, ready := adapter.status(); !ready {
@@ -253,19 +290,19 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stopUDPEcho()
-	if result := adapter.test(vo.XrayTestVo{Protocol: "udp", Supported: true}); result.RemoteConnectivity {
-		t.Fatal("UDP incorrectly succeeded with the UDP echo endpoint down")
+	_ = dns.Close()
+	if result := test("udp"); result.RemoteConnectivity {
+		t.Fatal("UDP incorrectly succeeded with the DNS endpoint down")
 	}
-	if result := adapter.test(vo.XrayTestVo{Protocol: "tcp", Supported: true}); !result.RemoteConnectivity {
+	if result := test("tcp"); !result.RemoteConnectivity {
 		t.Fatal("UDP-only failure broke the independent TCP path")
 	}
 	if _, ready := adapter.status(); ready {
 		t.Fatal("UDP-only failure retained a successful diagnostic status")
 	}
 	stopExit()
-	if result := adapter.test(vo.XrayTestVo{Protocol: "tcp", Supported: true}); result.RemoteConnectivity {
-		t.Fatal("TCP traffic fell back to the still-available echo target after exit shutdown")
+	if result := test("tcp"); result.RemoteConnectivity {
+		t.Fatal("TCP traffic fell back to the still-available HTTPS target after exit shutdown")
 	}
 	fallback := ordinary.Outbounds[0].Name
 	update.Outbound = &fallback
@@ -278,57 +315,9 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 	}
 }
 
-func startHY2TestExit(t *testing.T, binary string, node *bo.XrayManagedOutbound) (string, func(), func()) {
+func startHY2TestExit(t *testing.T, binary string, node *bo.XrayManagedOutbound) (string, func()) {
 	t.Helper()
 	node.ProbeTCP, node.ProbeUDP = "", ""
-	probeReply := func(req []byte) []byte {
-		if len(req) != len("BFT-PROBE/1 ")+32 || !bytes.HasPrefix(req, []byte("BFT-PROBE/1 ")) {
-			return nil
-		}
-		return append([]byte("BFT-OK/1 "), req[len("BFT-PROBE/1 "):]...)
-	}
-	tcp, err := net.Listen("tcp4", "127.0.0.2:18765")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = tcp.Close() })
-	go func() {
-		for {
-			conn, err := tcp.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer conn.Close()
-				_ = conn.SetDeadline(time.Now().Add(4 * time.Second))
-				req := make([]byte, len("BFT-PROBE/1 ")+32)
-				if _, err := io.ReadFull(conn, req); err == nil {
-					if reply := probeReply(req); reply != nil {
-						_, _ = conn.Write(reply)
-					}
-				}
-			}()
-		}
-	}()
-
-	udp, err := net.ListenPacket("udp4", "127.0.0.2:18765")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = udp.Close() })
-	go func() {
-		buf := make([]byte, 1024)
-		for {
-			n, source, err := udp.ReadFrom(buf)
-			if err != nil {
-				return
-			}
-			if reply := probeReply(buf[:n]); reply != nil {
-				_, _ = udp.WriteTo(reply, source)
-			}
-		}
-	}()
-
 	exitPort, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
@@ -411,5 +400,5 @@ func startHY2TestExit(t *testing.T, binary string, node *bo.XrayManagedOutbound)
 	case <-time.After(5 * time.Second):
 		t.Fatal("paired test exit did not report readiness")
 	}
-	return string(ca), stop, func() { _ = udp.Close() }
+	return string(ca), stop
 }

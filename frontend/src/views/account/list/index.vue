@@ -6,41 +6,6 @@
     </header>
 
     <section class="hui-surface accounts-panel">
-      <div class="account-filters">
-      <el-form :model="queryParams" :inline="true">
-        <el-form-item :label="$t('account.remark')" prop="remark">
-          <el-input
-            v-model="queryParams.remark"
-            :placeholder="$t('account.remark')"
-            clearable
-            @keyup.enter="handleQuery"
-          />
-        </el-form-item>
-        <el-form-item :label="$t('account.username')" prop="username">
-          <el-input
-            v-model="queryParams.username"
-            :placeholder="$t('account.username')"
-            clearable
-            @keyup.enter="handleQuery"
-          />
-        </el-form-item>
-        <el-form-item :label="$t('common.deleted')" prop="deleted">
-          <el-select
-            v-model="queryParams.deleted"
-            :placeholder="$t('common.all')"
-            clearable
-          >
-            <el-option :label="$t('common.enable')" value="0" />
-            <el-option :label="$t('common.disable')" value="1" />
-          </el-select>
-        </el-form-item>
-
-        <div class="filter-actions">
-          <el-button :icon="Search" @click="handleQuery">{{ $t("common.search") }}</el-button>
-        </div>
-      </el-form>
-      </div>
-
       <div class="routing-strip" role="status">
         <span class="hui-status" :class="routingStatus.ready ? 'is-live' : 'is-warning'">
           {{ $t(routingStatus.ready ? 'account.routingReady' : 'account.routingNotReady') }}
@@ -66,7 +31,7 @@
                 <button type="button" class="account-name" :title="row.username" @click.stop="handleUpdate(row)">{{ row.username }}</button>
                 <small v-if="isMobile" class="account-summary">
                   {{ row.deleted !== 0 ? $t("common.disable") : (row.online ? $t("account.online") : $t("account.offline")) }}
-                  · <RouteIcon :kind="outboundLane(row.outbound)" />
+                  · <RouteIcon :kind="outboundIcon(row.outbound)" />
                   {{ row.outbound || $t("account.unbound") }}
                   · {{ formatTrafficG(row.upload + row.download) }}
                 </small>
@@ -98,7 +63,7 @@
         >
           <template #default="scope">
             <span class="outbound-name" :class="{ unbound: !scope.row.outbound }">
-              <RouteIcon :kind="outboundLane(scope.row.outbound)" />
+              <RouteIcon :kind="outboundIcon(scope.row.outbound)" />
               {{ scope.row.outbound || $t("account.unbound") }}
             </span>
           </template>
@@ -557,7 +522,7 @@ import {
   exportRelayClientProfileApi,
 } from "@/api/account";
 import RouteIcon from "@/components/RouteIcon.vue";
-import { Document, Link, Search, Plus, View } from "@element-plus/icons-vue";
+import { Document, Link, Plus, View } from "@element-plus/icons-vue";
 import {
   timestampToCompactDateTime,
   timestampToFullDateTimeWithZone,
@@ -731,9 +696,6 @@ const state = reactive({
     kickUtilTime: getHourLater(),
   } as KickAccountForm,
   queryParams: {
-    remark: undefined,
-    username: undefined,
-    deleted: undefined,
     pageNum: 1,
     pageSize: 10,
   } as AccountPageDto,
@@ -792,12 +754,12 @@ const routingStatusDescription = computed(() => {
 
 const relayAccount = ref(false);
 const unavailableOutboundOptions = ref<AccountOutboundOption[]>([]);
-const outboundLanes = computed(() => new Map(
+const outboundIcons = computed(() => new Map(
   [...unavailableOutboundOptions.value, ...state.outboundOptions].map(item => [
-    item.name.toLowerCase(), item.type === "udprelay" ? "relay" : "standard",
+    item.name.toLowerCase(), item.type === "udprelay" ? "relay" : item.type,
   ] as const)
 ));
-const outboundLane = (name?: string) => outboundLanes.value.get(name?.toLowerCase() ?? "");
+const outboundIcon = (name?: string) => outboundIcons.value.get(name?.toLowerCase() ?? "");
 const ordinaryOutboundOptions = computed(() => buildAccountOutboundFormState(state.outboundOptions, "user").options);
 const changeAccountKind = () => {
   state.dataForm.outbound = relayAccount.value ? "" : (drawerAccount.value?.outbound ?? "");
@@ -1283,45 +1245,6 @@ onMounted(() => {
 
 .accounts-panel { min-width: 0; overflow: hidden; }
 
-.account-filters {
-  padding: 14px 16px;
-
-  :deep(.el-form) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 11px;
-  }
-
-  :deep(.el-form-item) {
-    display: flex;
-    flex: 1 1 140px;
-    max-width: 210px;
-    flex-direction: column;
-    margin: 0;
-  }
-
-  :deep(.el-form-item__label) {
-    justify-content: flex-start;
-    height: auto;
-    margin: 0 0 3px;
-    color: var(--hui-muted);
-    line-height: 1.4;
-    font-size: 12px;
-  }
-
-  :deep(.el-input),
-  :deep(.el-select) { width: 100%; }
-}
-
-.filter-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-
-  .el-button { margin: 0; }
-}
-
 .routing-strip {
   display: flex;
   align-items: baseline;
@@ -1485,8 +1408,6 @@ onMounted(() => {
 .editor-footer { display: flex; justify-content: flex-end; gap: 8px; }
 
 @media (width <= 767px) {
-  .account-filters { padding: 12px; }
-  .account-filters :deep(.el-form-item) { max-width: none; }
   .account-avatar { width: 26px; height: 26px; }
   .routing-strip { padding: 9px 12px; }
 }
