@@ -149,9 +149,7 @@
           <div class="field-help">{{ $t("xray.caHelp") }}</div>
         </el-form-item>
         <template v-if="editor.protocol === 'hy2'">
-          <el-form-item :label="$t('xray.hy2.tcpEcho')"><el-input v-model="editor.probeTcp" placeholder="192.0.2.10:18080" /></el-form-item>
-          <el-form-item :label="$t('xray.hy2.udpEcho')"><el-input v-model="editor.probeUdp" placeholder="192.0.2.10:18081" />
-            <div class="field-help">{{ $t("xray.trust.echoHelp") }}</div></el-form-item>
+          <p class="field-help">{{ $t("xray.hy2.optionalCheckHelp") }}</p>
         </template>
         <div class="form-section-title">{{ $t("xray.routingFields") }}</div>
         <el-form-item v-if="editor.protocol !== 'socks5'" :label="$t('xray.localSocksPort')" prop="socksPort"><el-input-number v-model="editor.socksPort" :controls="false" :min="1024" :max="65535" class="full-width" /><div class="field-help">{{ $t("xray.socksHelp") }}</div></el-form-item>
@@ -187,7 +185,7 @@ const editorRef = ref<FormInstance>();
 const settings = reactive<XraySettings>({ version: "", outbounds: [] });
 const status = reactive<XrayStatus>({ installedVersions: [], versionInstalled: false, serviceInstalled: false, runtimeReady: false, runtimeState: "not_installed", running: false, configValid: false, pendingChanges: false, ca: { exists: false, valid: false } });
 const adapterAvailable = computed(() => status.serviceInstalled && status.installedVersions.includes(settings.version));
-const emptyOutbound = (): XrayOutbound => ({ id: "", name: "", protocol: adapterAvailable.value ? "vless" : "socks5", enabled: true, address: "", port: 443, uuid: "", uuidSet: false, username: "", password: "", passwordSet: false, tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "", useCustomCa: false, socksListen: "127.0.0.1", socksPort: 10808, outboundTag: "", caMode: "shared", caPem: "", caSet: false, probeTcp: "", probeUdp: "" });
+const emptyOutbound = (): XrayOutbound => ({ id: "", name: "", protocol: adapterAvailable.value ? "vless" : "socks5", enabled: true, address: "", port: 443, uuid: "", uuidSet: false, username: "", password: "", passwordSet: false, tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "", useCustomCa: false, socksListen: "127.0.0.1", socksPort: 10808, outboundTag: "", caMode: "shared", caPem: "", caSet: false });
 const editor = reactive<XrayOutbound>(emptyOutbound());
 const hy2Credential = ref("");
 const nodeCAFile = ref("");

@@ -26,8 +26,6 @@ export interface XrayOutbound {
   caMode?: "shared" | "custom";
   caPem?: string;
   caSet?: boolean;
-  probeTcp?: string;
-  probeUdp?: string;
   adapterState?: string;
   probeReady?: boolean;
 }

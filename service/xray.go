@@ -158,6 +158,9 @@ func SaveXrayDraft(input bo.XraySettings) error {
 			if old.ID != "" && old.Protocol != "hy2" {
 				return errors.New("create a separate node to change the outbound protocol to HY2")
 			}
+			if node.ProbeTCP == "" && node.ProbeUDP == "" {
+				node.ProbeTCP, node.ProbeUDP = old.ProbeTCP, old.ProbeUDP
+			}
 			node.LocalSecret = old.LocalSecret
 			if node.LocalSecret == "" {
 				node.LocalSecret = uuid.NewString()

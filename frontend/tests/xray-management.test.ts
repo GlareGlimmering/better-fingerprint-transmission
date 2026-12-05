@@ -24,13 +24,13 @@ const api = readFileSync(
   "utf8"
 );
 
-test("HY2 requires relay credentials, CA and two echo endpoints without requiring Xray", () => {
+test("HY2 requires relay credentials and CA without requiring diagnostic destinations", () => {
   const node = {
     id: "", name: "HY2", protocol: "hy2", enabled: true, address: "exit.example", port: 443,
     uuid: "", uuidSet: false, username: "relay-a", password: "fixture", passwordSet: false,
     tcpSupported: true, udpSupported: true, network: "tcp", tlsSni: "exit.example",
     useCustomCa: false, socksListen: "127.0.0.1", socksPort: 11092, outboundTag: "",
-    caMode: "custom", caPem: "PEM", probeTcp: "192.0.2.10:18080", probeUdp: "192.0.2.10:18081",
+    caMode: "custom", caPem: "PEM",
   } as const;
   assert.equal(needsXrayRuntime("hy2"), false);
   assert.equal(needsXrayRuntime("vless"), true);
@@ -39,8 +39,9 @@ test("HY2 requires relay credentials, CA and two echo endpoints without requirin
   assert.equal(validateOutboundEditor({ ...node, caPem: "" }, [], ""), "customCARequired");
   assert.equal(validateOutboundEditor({ ...node, caMode: "shared", caPem: "" }, [], ""), undefined);
   assert.equal(validateOutboundEditor({ ...node, caSet: true, caPem: "" }, [], ""), undefined);
-  assert.equal(validateOutboundEditor({ ...node, probeUdp: "" }, [], ""), "hy2ProbesRequired");
   assert.match(component, /label="HY2" value="hy2" \/>/);
+  assert.match(component, /xray\.hy2\.optionalCheckHelp/);
+  assert.doesNotMatch(component, /v-model="editor\.probe(Tcp|Udp)"/);
 });
 
 test("HY2 credential is split once and the editor offers the same certificate choices as VLESS", () => {

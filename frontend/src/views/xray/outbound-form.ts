@@ -10,8 +10,7 @@ export type OutboundValidationError =
   | "socksPortRequired"
   | "duplicateSocksPort"
   | "hy2CredentialsRequired"
-  | "customCARequired"
-  | "hy2ProbesRequired";
+  | "customCARequired";
 
 export function needsXrayRuntime(protocol: XrayOutbound["protocol"]): boolean {
   return protocol === "vless" || protocol === "http";
@@ -53,7 +52,6 @@ export function validateOutboundEditor(
     if (!/^[A-Za-z0-9_.-]{1,64}$/.test(outbound.username.trim()) ||
         (!outbound.passwordSet && !outbound.password?.trim())) return "hy2CredentialsRequired";
     if (!outbound.tlsSni.trim()) return "sniRequired";
-    if (!outbound.probeTcp?.trim() || !outbound.probeUdp?.trim()) return "hy2ProbesRequired";
   }
   if ((outbound.protocol === "vless" || outbound.protocol === "hy2") &&
       outbound.caMode === "custom" && !outbound.caSet && !outbound.caPem?.trim()) return "customCARequired";

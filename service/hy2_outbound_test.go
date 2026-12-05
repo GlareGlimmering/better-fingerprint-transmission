@@ -38,9 +38,10 @@ func hy2TestNode(t *testing.T) bo.XrayManagedOutbound {
 	}
 }
 
-func TestHY2OutboundConfigAndBindingGate(t *testing.T) {
-	setupSubscriptionTestDatabase(t)
+func TestHY2OutboundBindingWithoutProbes(t *testing.T) {
+	id, _ := setupSubscriptionTestDatabase(t)
 	node := hy2TestNode(t)
+	node.ProbeTCP, node.ProbeUDP = "", ""
 	settings := bo.DefaultXraySettings()
 	settings.Outbounds = append(settings.Outbounds, node)
 	if err := validateXraySettings(settings, false); err != nil {
@@ -85,23 +86,60 @@ func TestHY2OutboundConfigAndBindingGate(t *testing.T) {
 		t.Fatal("unapplied HY2 draft was selectable")
 	}
 	storeNodeTestSettings(t, constant.XrayActiveConfig, settings)
-	normalizeOutboundTrust(&node)
-	adapter := &hy2Adapter{node: node, state: "listening", tcp: time.Now()}
-	hy2Adapters.nodes[node.ID] = adapter
-	t.Cleanup(func() { delete(hy2Adapters.nodes, node.ID) })
-	if requireHY2BindingProof(node.Name) == nil {
-		t.Fatal("TCP-only proof permitted binding")
-	}
-	adapter.udp = time.Now()
-	if err := requireHY2BindingProof(strings.ToUpper(node.Name)); err != nil {
+	if _, err := BindUnassignedAccountOutbounds(map[string]string{"subscription-test": node.Name}); err != nil {
 		t.Fatal(err)
 	}
-	adapter.reset("exit_unreachable")
-	if requireHY2BindingProof(node.Name) == nil {
-		t.Fatal("lost adapter generation retained proof")
-	}
-	if err := requireHY2BindingProof("DIRECT"); err != nil {
+	username, outbound := "new-hy2-account", strings.ToUpper(node.Name)
+	if _, err := SaveAccountWithResult(entity.Account{Username: &username, Outbound: &outbound}, nil); err != nil {
 		t.Fatal(err)
+	}
+	update := entity.Account{BaseEntity: entity.BaseEntity{Id: &id}}
+	for _, name := range []string{"DIRECT", node.Name} {
+		update.Outbound = &name
+		if _, err := UpdateAccountWithResult(update); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := GetHysteria2Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := PrepareHysteria2OutboundConfig(config)
+	if err != nil || len(prepared.UserOutbounds) != 2 ||
+		prepared.UserOutbounds["subscription-test"] != node.Name || prepared.UserOutbounds[username] != node.Name {
+		t.Fatalf("expected both accounts bound to the HY2 outbound, got %v (%v)", prepared.UserOutbounds, err)
+	}
+}
+
+func TestHY2OutboundProbeCompatibility(t *testing.T) {
+	setupSubscriptionTestDatabase(t)
+	node := hy2TestNode(t)
+	legacy := bo.DefaultXraySettings()
+	legacy.Outbounds = append(legacy.Outbounds, node)
+	storeNodeTestSettings(t, constant.XrayDraftConfig, legacy)
+	node.ProbeTCP, node.ProbeUDP = "", ""
+	withoutEndpoints := legacy
+	withoutEndpoints.Outbounds = []bo.XrayManagedOutbound{node}
+	if err := SaveXrayDraft(withoutEndpoints); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := loadXraySettings(constant.XrayDraftConfig)
+	if err != nil || saved.Outbounds[0].ProbeTCP != legacy.Outbounds[0].ProbeTCP || saved.Outbounds[0].ProbeUDP != legacy.Outbounds[0].ProbeUDP {
+		t.Fatal("editing an existing node changed its configured legacy probe destinations")
+	}
+	if err := validateHY2Outbound(node); err != nil {
+		t.Fatalf("new node requires manual checks: %v", err)
+	}
+	node.ProbeTCP = legacy.Outbounds[0].ProbeTCP
+	if err := validateHY2Outbound(node); err == nil {
+		t.Fatal("accepted an incomplete legacy probe pair")
+	}
+	nonce := bytes.Repeat([]byte{42}, hy2ProbeNonceSize)
+	for _, protocol := range []string{"tcp", "udp"} {
+		target, request, expected, err := hy2ProbePacket(legacy.Outbounds[0], protocol, nonce)
+		if err != nil || target.Port() == 0 || !bytes.Equal(request, nonce) || !bytes.Equal(expected, nonce) {
+			t.Fatal("legacy probes did not retain the original echo format")
+		}
 	}
 }
 
@@ -166,7 +204,9 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 	ordinary := normalizeXraySettings(validXraySettings())
 	ordinary.Outbounds = append(ordinary.Outbounds, node)
 	storeNodeTestSettings(t, constant.XrayActiveConfig, validXraySettings())
-	storeNodeTestSettings(t, constant.XrayDraftConfig, ordinary)
+	if err := SaveXrayDraft(ordinary); err != nil {
+		t.Fatalf("save an HY2 node without probe addresses: %v", err)
+	}
 	if err := ApplyXrayDraft(); err != nil {
 		t.Fatal(err)
 	}
@@ -183,17 +223,20 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 	}
 	accountApplyHysteria2Config = saveHysteria2OutboundChange
 	update := entity.Account{BaseEntity: entity.BaseEntity{Id: &id}, Outbound: &node.Name}
-	if _, err := UpdateAccountWithResult(update); err == nil {
-		t.Fatal("bind succeeded before probes")
+	if result, err := UpdateAccountWithResult(update); err != nil || !result.OutboundChanged {
+		t.Fatalf("bind before diagnostics: %+v, %v", result, err)
 	}
-	deadline := time.Now().Add(12 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for {
-		state, _ := adapter.status()
+		state, ready := adapter.status()
+		if ready {
+			t.Fatal("adapter reported a successful test before a probe ran")
+		}
 		if state == "listening" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("paired adapter did not start:", state)
+			t.Fatal("HY2 adapter did not start:", state)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -204,14 +247,11 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 		}
 	}
 	if _, ready := adapter.status(); !ready {
-		t.Fatal("both successful probes did not unlock binding")
+		t.Fatal("successful TCP and UDP diagnostics were not recorded")
 	}
 	before, err := GetAccount(id)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if result, err := UpdateAccountWithResult(update); err != nil || !result.OutboundChanged {
-		t.Fatalf("bind after probes: %+v, %v", result, err)
 	}
 	stopUDPEcho()
 	if result := adapter.test(vo.XrayTestVo{Protocol: "udp", Supported: true}); result.RemoteConnectivity {
@@ -221,7 +261,7 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 		t.Fatal("UDP-only failure broke the independent TCP path")
 	}
 	if _, ready := adapter.status(); ready {
-		t.Fatal("UDP-only failure retained binding eligibility")
+		t.Fatal("UDP-only failure retained a successful diagnostic status")
 	}
 	stopExit()
 	if result := adapter.test(vo.XrayTestVo{Protocol: "tcp", Supported: true}); result.RemoteConnectivity {
@@ -240,12 +280,18 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 
 func startHY2TestExit(t *testing.T, binary string, node *bo.XrayManagedOutbound) (string, func(), func()) {
 	t.Helper()
-	tcp, err := net.Listen("tcp4", "127.0.0.1:0")
+	node.ProbeTCP, node.ProbeUDP = "", ""
+	probeReply := func(req []byte) []byte {
+		if len(req) != len("BFT-PROBE/1 ")+32 || !bytes.HasPrefix(req, []byte("BFT-PROBE/1 ")) {
+			return nil
+		}
+		return append([]byte("BFT-OK/1 "), req[len("BFT-PROBE/1 "):]...)
+	}
+	tcp, err := net.Listen("tcp4", "127.0.0.2:18765")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tcp.Close() })
-	node.ProbeTCP = tcp.Addr().String()
 	go func() {
 		for {
 			conn, err := tcp.Accept()
@@ -255,17 +301,21 @@ func startHY2TestExit(t *testing.T, binary string, node *bo.XrayManagedOutbound)
 			go func() {
 				defer conn.Close()
 				_ = conn.SetDeadline(time.Now().Add(4 * time.Second))
-				_, _ = io.CopyN(conn, conn, 32)
+				req := make([]byte, len("BFT-PROBE/1 ")+32)
+				if _, err := io.ReadFull(conn, req); err == nil {
+					if reply := probeReply(req); reply != nil {
+						_, _ = conn.Write(reply)
+					}
+				}
 			}()
 		}
 	}()
 
-	udp, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	udp, err := net.ListenPacket("udp4", "127.0.0.2:18765")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = udp.Close() })
-	node.ProbeUDP = udp.LocalAddr().String()
 	go func() {
 		buf := make([]byte, 1024)
 		for {
@@ -273,7 +323,9 @@ func startHY2TestExit(t *testing.T, binary string, node *bo.XrayManagedOutbound)
 			if err != nil {
 				return
 			}
-			_, _ = udp.WriteTo(buf[:n], source)
+			if reply := probeReply(buf[:n]); reply != nil {
+				_, _ = udp.WriteTo(reply, source)
+			}
 		}
 	}()
 
