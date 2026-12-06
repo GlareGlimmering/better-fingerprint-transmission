@@ -291,8 +291,9 @@ type serverConfigOutboundHTTP struct {
 }
 
 type serverConfigOutboundUDPRelay struct {
-	Addr     string `mapstructure:"addr"`
-	Disabled bool   `mapstructure:"disabled"`
+	ClientAddr string `mapstructure:"clientAddr"`
+	Addr       string `mapstructure:"addr"`
+	Disabled   bool   `mapstructure:"disabled"`
 }
 
 type serverConfigOutboundEntry struct {
@@ -1451,9 +1452,16 @@ func (c *serverConfig) outboundEntries() ([]outbounds.OutboundEntry, error) {
 				if len(c.UserOutbounds) == 0 {
 					return nil, configError{Field: "userOutbounds", Err: errors.New("UDP relay requires strict user outbound routing")}
 				}
-				ob, err = outbounds.NewUDPRelayOutbound(entry.UDPRelay.Addr)
-				if err != nil {
-					err = configError{Field: "outbounds.udpRelay.addr", Err: err}
+				if entry.UDPRelay.ClientAddr == "" {
+					ob, err = outbounds.NewUDPRelayOutbound(entry.UDPRelay.Addr)
+					if err != nil {
+						err = configError{Field: "outbounds.udpRelay.addr", Err: err}
+					}
+				} else {
+					ob, err = outbounds.NewLocalUDPRelayOutbound(entry.UDPRelay.Addr, entry.UDPRelay.ClientAddr)
+					if err != nil {
+						err = configError{Field: "outbounds.udpRelay", Err: err}
+					}
 				}
 			default:
 				err = configError{Field: "outbounds.type", Err: errors.New("unsupported outbound type")}

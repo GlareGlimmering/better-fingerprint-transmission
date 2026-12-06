@@ -239,7 +239,7 @@ func TestServerConfig(t *testing.T) {
 			},
 			{
 				Name: "wireguard", Type: "udpRelay",
-				UDPRelay: serverConfigOutboundUDPRelay{Addr: "192.0.2.10:51820", Disabled: true},
+				UDPRelay: serverConfigOutboundUDPRelay{Addr: "127.0.0.1:51820", ClientAddr: "198.18.0.1:9000", Disabled: true},
 			},
 		},
 		UserOutbounds: map[string]string{

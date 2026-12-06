@@ -65,3 +65,18 @@ func TestUDPRelayRejectsRetargetingAndUnexpectedReplies(t *testing.T) {
 	require.Equal(t, "from configured peer", string(buf[:n]))
 	require.Equal(t, target.String(), from.String())
 }
+
+func TestLocalUDPRelayRequiresDistinctClientAddrAndLoopback(t *testing.T) {
+	for _, addr := range []string{"192.0.2.10:51820", "0.0.0.0:51820", "localhost:51820", "[::1]:51820"} {
+		_, err := NewLocalUDPRelayOutbound(addr, "198.18.0.1:9000")
+		require.ErrorContains(t, err, "loopback", addr)
+	}
+	for _, target := range []string{"local.test:9000", "198.18.0.1:0", "127.0.0.1:51820"} {
+		_, err := NewLocalUDPRelayOutbound("127.0.0.1:51820", target)
+		require.ErrorContains(t, err, "clientAddr", target)
+	}
+	outbound, err := NewLocalUDPRelayOutbound("127.0.0.1:51820", "198.18.0.1:9000")
+	require.NoError(t, err)
+	require.NoError(t, outbound.CheckUDP(&AddrEx{Host: "198.18.0.1", Port: 9000}))
+	require.ErrorIs(t, outbound.CheckUDP(&AddrEx{Host: "127.0.0.1", Port: 51820}), errUDPRelayTarget)
+}
