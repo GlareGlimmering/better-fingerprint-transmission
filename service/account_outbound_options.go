@@ -3,12 +3,14 @@ package service
 import (
 	"fmt"
 	"net"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"h-ui/model/bo"
 	"h-ui/model/constant"
 	"h-ui/model/vo"
+	"h-ui/service/localexit"
 	"h-ui/util"
 )
 
@@ -42,6 +44,17 @@ func GetAccountOutboundOptions() (vo.AccountOutboundOptions, error) {
 				item.Reason = "kernel_incompatible"
 				options.Unavailable = append(options.Unavailable, item)
 				options.Options = append(options.Options[:i], options.Options[i+1:]...)
+			}
+		}
+	}
+	if peers, err := localexit.LoadPeers(filepath.Join(localExitDir, "peers.json")); err == nil {
+		for _, peer := range peers {
+			for _, option := range [][]vo.AccountOutboundOption{options.Options, options.Unavailable} {
+				for i := range option {
+					if option[i].Name == peer.ID {
+						option[i].Label = peer.Name
+					}
+				}
 			}
 		}
 	}
@@ -97,6 +110,9 @@ func accountOutboundOptions(active, draft bo.XraySettings, config bo.Hysteria2Se
 		}
 		seen[key] = true
 		item := vo.AccountOutboundOption{Name: name, Type: strings.ToLower(*rule.Type), Source: "native"}
+		if localExitOutboundMatches(rule, name) {
+			item.Source = "local_exit"
+		}
 		if known[key] {
 			item.Source = "managed"
 			item.Reason = "not_applied"

@@ -17,6 +17,7 @@
       </el-tab-pane>
       <el-tab-pane :label="$t('xray.strictRoutes')" name="strict" lazy>
         <FixedUDPRelays :install-locked="installLocked" />
+        <LocalExitPeers :install-locked="installLocked" />
       </el-tab-pane>
       <el-tab-pane :label="$t('xray.runtimeTab')" name="runtime" lazy>
         <OutboundRuntime :install-locked="installLocked" :install-failed="installResult?.state === 'failed'" @install="install" />
@@ -28,6 +29,7 @@
 <script setup lang="ts">
 import { beginXrayInstallApi, getXrayInstallStatusApi, type XrayInstallResult } from "@/api/xray";
 import FixedUDPRelays from "./fixed-udp-relays.vue";
+import LocalExitPeers from "./local-exit-peers.vue";
 import OutboundRuntime from "./runtime.vue";
 
 const StandardRoutes = defineAsyncComponent(() => import("./index.vue"));

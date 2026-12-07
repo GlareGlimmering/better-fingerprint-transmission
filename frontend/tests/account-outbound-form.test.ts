@@ -113,10 +113,7 @@ test("new accounts can discover WireGuard relays before configuring an outbound"
   assert.match(hysteria, /state\.expandedGroups\.push\("advancedRules"\)/);
 });
 
-test("the account editor downloads the saved relay profile on request", () => {
+test("the account editor omits the fixed relay tip and profile export controls", () => {
   const account = readFileSync(new URL("../src/views/account/list/index.vue", import.meta.url), "utf8");
-  assert.match(account, /savedRelayBinding && drawerAccount\?\.deleted === 0 && drawerAccount\.outbound === dataForm\.outbound/);
-  assert.match(account, /v-model="relayLocalPort"/);
-  assert.match(account, /await exportRelayClientProfileApi\(id, port, relayServerName\.value\)/);
-  assert.match(account, /link\.download = "bft-local\.json"/);
+  assert.doesNotMatch(account, /account\.relayHelp|account\.relayExport|exportRelayClientProfileApi/);
 });

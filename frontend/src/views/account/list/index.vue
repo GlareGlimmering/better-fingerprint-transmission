@@ -258,11 +258,6 @@
               </button>
             </el-tooltip>
           </div>
-          <div v-if="relayAccount" class="form-tip">{{ $t("account.relayHelp") }}</div>
-          <el-button v-if="savedRelayBinding && drawerAccount?.deleted === 0 && drawerAccount.outbound === dataForm.outbound && !unavailableBinding"
-            link type="primary" @click="showRelayExport">
-            {{ $t("account.relayExport") }}
-          </el-button>
         </el-form-item>
         <el-form-item :label="$t('account.outbound')" prop="outbound" class="editor-wide" :required="relayAccount">
           <el-select
@@ -277,7 +272,7 @@
             <el-option
               v-for="item in outboundFormState.options"
               :key="item.name.toLowerCase()"
-              :label="`${item.name} (${item.type.toUpperCase()})`"
+              :label="`${item.label || item.name} (${item.type.toUpperCase()})`"
               :value="item.name"
             />
           </el-select>
@@ -441,31 +436,6 @@
     </el-dialog>
 
     <el-dialog
-      v-model="relayExportVisible"
-      :title="$t('account.relayExport')"
-      width="min(460px, calc(100% - 2rem))"
-      class="hui-dialog"
-      align-center
-      append-to-body
-    >
-      <p>{{ $t("account.relayExportHelp") }}</p>
-      <el-form label-position="top" :disabled="relayExporting" @submit.prevent="downloadRelayProfile">
-        <el-form-item :label="$t('account.relayLocalPort')" required>
-          <el-input-number v-model="relayLocalPort" :controls="false" :min="1" :max="65535" :precision="0" />
-        </el-form-item>
-        <el-form-item :label="$t('account.relayServerName')">
-          <el-input v-model.trim="relayServerName" :maxlength="253" autocomplete="off" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="relayExportVisible = false">{{ $t("common.cancel") }}</el-button>
-        <el-button type="primary" :disabled="!relayLocalPort" :loading="relayExporting" @click="downloadRelayProfile">
-          {{ $t("account.relayDownload") }}
-        </el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog
       :title="qrCodeDialog.title"
       v-model="qrCodeDialog.visible"
       width="min(600px, calc(100% - 2rem))"
@@ -515,7 +485,6 @@ import {
   generateConnectionPasswordApi,
   getConnectionPasswordApi,
   bindUnassignedOutboundsApi,
-  exportRelayClientProfileApi,
 } from "@/api/account";
 import RouteIcon from "@/components/RouteIcon.vue";
 import { Document, Link, Plus, View } from "@element-plus/icons-vue";
@@ -753,7 +722,7 @@ const relayAccount = ref(false);
 const unavailableOutboundOptions = ref<AccountOutboundOption[]>([]);
 const outboundIcons = computed(() => new Map(
   [...unavailableOutboundOptions.value, ...state.outboundOptions].map(item => [
-    item.name.toLowerCase(), item.type === "udprelay" ? "relay" : item.type,
+    item.name.toLowerCase(), item.source === "local_exit" ? "relay-local" : item.type === "udprelay" ? "relay" : item.type,
   ] as const)
 ));
 const outboundIcon = (name?: string) => outboundIcons.value.get(name?.toLowerCase() ?? "");
@@ -781,35 +750,6 @@ const savedRelayBinding = computed(() =>
   )
 );
 const unavailableBinding = computed(() => hasUnavailableBinding(state.outboundOptions, state.dataForm.outbound));
-const relayExportVisible = ref(false);
-const relayExporting = ref(false);
-const relayLocalPort = ref<number | undefined>(51821);
-const relayServerName = ref("");
-const showRelayExport = () => {
-  relayServerName.value = "";
-  relayExportVisible.value = true;
-};
-const downloadRelayProfile = async () => {
-  const id = drawerAccount.value?.id;
-  const port = relayLocalPort.value;
-  if (!id || !port || !savedRelayBinding.value || relayExporting.value) return;
-  relayExporting.value = true;
-  try {
-    const { data } = await exportRelayClientProfileApi(id, port, relayServerName.value);
-    if (!relayExportVisible.value || drawerAccount.value?.id !== id) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "bft-local.json";
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    relayExportVisible.value = false;
-  } catch {
-    // The request handler displays the server error.
-  } finally {
-    relayExporting.value = false;
-  }
-};
 
 const creationBindings = reactive(new Map<string, string>());
 const creationBindingUsers = computed(() =>
@@ -1156,7 +1096,6 @@ watch(() => dialog.value.visible, visible => {
   if (visible) return;
   accountSaveError.value = "";
   accountEditorRequest++;
-  relayExportVisible.value = false;
   passwordRequest++;
   passwordGenerating.value = false;
   passwordRevealing.value = false;

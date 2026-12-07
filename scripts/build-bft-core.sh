@@ -46,6 +46,8 @@ actual = json.load(sys.stdin)
 keys = ("version", "commit", "upstreamTag", "upstreamCommit",
         "accountConsistency", "accountBandwidth", "acmeDNSWorker", "udpRelay")
 expected = {**{key: pin[key] for key in keys}, "product": "BFT Core", "os": "linux", "arch": "amd64"}
+if "udpRelayClientAddr" in pin:
+    expected["udpRelayClientAddr"] = pin["udpRelayClientAddr"]
 if actual != expected:
     raise SystemExit(f"core build identity mismatch: {actual!r}")
 ' "$pin"

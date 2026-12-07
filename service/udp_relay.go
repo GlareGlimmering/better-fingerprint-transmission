@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os/exec"
 	"slices"
 	"strings"
@@ -17,6 +18,8 @@ import (
 	"h-ui/model/entity"
 	"h-ui/util"
 )
+
+var mappedRelayTargets = netip.MustParsePrefix("198.18.0.0/15")
 
 type FixedUDPRelay struct {
 	Name string `json:"name" validate:"required,max=64"`
@@ -46,7 +49,13 @@ func ListFixedUDPRelays() (FixedUDPRelayInventory, error) {
 	}
 	for _, entry := range config.Outbounds {
 		if isUDPRelay(entry) && entry.Name != nil && entry.UDPRelay != nil {
-			list.Relays = append(list.Relays, FixedUDPRelay{Name: *entry.Name, Addr: entry.UDPRelay.Addr})
+			if !localExitOutboundMatches(entry, *entry.Name) {
+				address := entry.UDPRelay.Addr
+				if entry.UDPRelay.ClientAddr != "" {
+					address = entry.UDPRelay.ClientAddr
+				}
+				list.Relays = append(list.Relays, FixedUDPRelay{Name: *entry.Name, Addr: address})
+			}
 		}
 	}
 	list.LegacyAdapterAccounts, err = listLegacyRelayAccounts()
@@ -122,6 +131,9 @@ func changeFixedUDPRelay(config *bo.Hysteria2ServerConfig, previous string, next
 		if index < 0 {
 			return fmt.Errorf("UDP relay %q not found", previous)
 		}
+		if config.Outbounds[index].UDPRelay != nil && config.Outbounds[index].UDPRelay.ClientAddr != "" {
+			return errors.New("a local Exit mapping must be changed through its peer manager")
+		}
 		if (next == nil || !strings.EqualFold(previous, strings.TrimSpace(next.Name))) && OutboundInUse(previous, accounts) {
 			return fmt.Errorf("UDP relay %q is still assigned to an account", previous)
 		}
@@ -164,19 +176,38 @@ func hasUDPRelay(config bo.Hysteria2ServerConfig) bool {
 	return false
 }
 
+type udpRelayCapabilities struct {
+	UDPRelay           int `json:"udpRelay"`
+	UDPRelayClientAddr int `json:"udpRelayClientAddr"`
+}
+
 func kernelSupportsUDPRelay(path string) bool {
+	return readUDPRelayCapabilities(path).UDPRelay == 1
+}
+
+func readUDPRelayCapabilities(path string) udpRelayCapabilities {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(ctx, path, "version", "--json").Output()
-	var caps struct {
-		UDPRelay int `json:"udpRelay"`
+	var caps udpRelayCapabilities
+	if err != nil || json.Unmarshal(output, &caps) != nil {
+		return udpRelayCapabilities{}
 	}
-	return err == nil && json.Unmarshal(output, &caps) == nil && caps.UDPRelay == 1
+	return caps
 }
 
 func validateUDPRelayKernel(config bo.Hysteria2ServerConfig, kernelPath string) error {
-	if hasUDPRelay(config) && !kernelSupportsUDPRelay(kernelPath) {
+	if !hasUDPRelay(config) {
+		return nil
+	}
+	caps := readUDPRelayCapabilities(kernelPath)
+	if caps.UDPRelay != 1 {
 		return errors.New("installed Hysteria2 kernel does not support fixed UDP relay (udpRelay: 1)")
+	}
+	for _, entry := range config.Outbounds {
+		if isUDPRelay(entry) && entry.UDPRelay != nil && entry.UDPRelay.ClientAddr != "" && caps.UDPRelayClientAddr != 1 {
+			return errors.New("installed Hysteria2 kernel does not support local Exit mapping (udpRelayClientAddr: 1)")
+		}
 	}
 	return nil
 }

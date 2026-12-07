@@ -1,0 +1,159 @@
+package localexit
+
+import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+const MaxSources = 32
+
+type PeerDraft struct {
+	Name      string   `json:"name"`
+	PublicKey string   `json:"publicKey"`
+	Sources   []string `json:"sources"`
+}
+
+type Peer struct {
+	PeerDraft
+	ID         string `json:"id"`
+	TunnelIPv4 string `json:"tunnelIPv4"`
+	Disabled   bool   `json:"disabled"`
+}
+
+// EditPeer returns a candidate inventory. Existing peers and the draft remain
+// unchanged until the caller has applied and persisted the candidate.
+func EditPeer(peers []Peer, previousID string, draft PeerDraft, tunnel netip.Prefix, exitKey string) ([]Peer, Peer, error) {
+	var p Peer
+	if !tunnel.IsValid() || !tunnel.Addr().Is4() || !tunnel.Addr().IsPrivate() ||
+		tunnel.Bits() < 24 || tunnel.Bits() > 30 || !usableIPv4(tunnel, tunnel.Addr()) {
+		return nil, p, errors.New("local Exit tunnel pool must be a usable private IPv4 address with a /24 through /30 prefix")
+	}
+	draft.Name = strings.TrimSpace(draft.Name)
+	draft.PublicKey = strings.TrimSpace(draft.PublicKey)
+	if utf8.RuneCountInString(draft.Name) > 48 || strings.ContainsFunc(draft.Name, unicode.IsControl) {
+		return nil, p, errors.New("device name must be at most 48 characters with no control characters")
+	}
+	key, err := base64.StdEncoding.Strict().DecodeString(draft.PublicKey)
+	if err != nil || len(key) != 32 || base64.StdEncoding.EncodeToString(key) != draft.PublicKey {
+		return nil, p, errors.New("enter a valid BFT Local WireGuard public key")
+	}
+	if draft.PublicKey == exitKey {
+		return nil, p, errors.New("enter the BFT Local public key rather than the Exit public key")
+	}
+	keyPair := ecdh.X25519()
+	public, err := keyPair.NewPublicKey(key)
+	if err != nil {
+		return nil, p, errors.New("invalid WireGuard public key")
+	}
+	validationKey, err := keyPair.NewPrivateKey(make([]byte, 32))
+	if err != nil {
+		return nil, p, err
+	}
+	if _, err := validationKey.ECDH(public); err != nil {
+		return nil, p, errors.New("invalid WireGuard public key")
+	}
+	if len(draft.Sources) > MaxSources {
+		return nil, p, errors.New("a Peer can have at most 32 source addresses")
+	}
+
+	index := -1
+	usedTunnel := make(map[netip.Addr]bool)
+	usedSources := make(map[netip.Addr]bool)
+	for i, existing := range peers {
+		if previousID != "" && existing.ID == previousID {
+			index, p = i, existing
+			usedTunnel[netipAddr(existing.TunnelIPv4)] = true
+			continue
+		}
+		if existing.PublicKey == draft.PublicKey {
+			return nil, p, errors.New("this public key already belongs to a Peer; edit that Peer to add devices")
+		}
+		usedTunnel[netipAddr(existing.TunnelIPv4)] = true
+		for _, source := range existing.Sources {
+			if prefix, err := netip.ParsePrefix(source); err == nil {
+				usedSources[prefix.Addr()] = true
+			}
+		}
+	}
+	if previousID != "" && index < 0 {
+		return nil, p, errors.New("Peer no longer exists")
+	}
+	canonical := make([]string, 0, len(draft.Sources))
+	for _, source := range draft.Sources {
+		value := strings.TrimSpace(source)
+		if !strings.Contains(value, "/") {
+			value += "/32"
+		}
+		prefix, err := netip.ParsePrefix(value)
+		if err != nil || !prefix.Addr().Is4() || !prefix.Addr().IsPrivate() || prefix.Bits() != 32 || tunnel.Contains(prefix.Addr()) {
+			return nil, p, fmt.Errorf("each source must be a private IPv4 /32 outside the tunnel pool: %q", source)
+		}
+		if usedSources[prefix.Addr()] || usedTunnel[prefix.Addr()] {
+			return nil, p, fmt.Errorf("source address %s is already registered", prefix)
+		}
+		usedSources[prefix.Addr()] = true
+		canonical = append(canonical, prefix.String())
+	}
+
+	if index < 0 {
+		if len(peers) >= 128 {
+			return nil, p, errors.New("local Exit supports at most 128 Peers")
+		}
+		p.TunnelIPv4, err = randomTunnelIPv4(tunnel, usedTunnel, usedSources)
+		if err != nil {
+			return nil, p, err
+		}
+		var id [12]byte
+		if _, err := rand.Read(id[:]); err != nil {
+			return nil, p, fmt.Errorf("generate local Exit Peer ID: %w", err)
+		}
+		p.ID = "local-" + hex.EncodeToString(id[:])
+	}
+	if draft.Name == "" {
+		draft.Name = "Peer " + p.TunnelIPv4
+	}
+	draft.Sources = canonical
+	p.PeerDraft = draft
+	candidate := slices.Clone(peers)
+	if index < 0 {
+		candidate = append(candidate, p)
+	} else {
+		candidate[index] = p
+	}
+	return candidate, p, nil
+}
+
+func usableIPv4(pool netip.Prefix, addr netip.Addr) bool {
+	return pool.Contains(addr) && pool.Masked().Addr() != addr && pool.Contains(addr.Next())
+}
+
+var privateTunnelRange = netip.MustParsePrefix("10.0.0.0/8")
+
+func netipAddr(value string) netip.Addr {
+	addr, _ := netip.ParseAddr(value)
+	return addr
+}
+
+func randomTunnelIPv4(tunnel netip.Prefix, usedTunnel, usedSources map[netip.Addr]bool) (string, error) {
+	for i := 0; i < 128; i++ {
+		var sample [4]byte
+		if _, err := rand.Read(sample[1:]); err != nil {
+			return "", err
+		}
+		sample[0] = 10
+		addr := netip.AddrFrom4(sample)
+		if sample[3] != 0 && sample[3] != 255 && !tunnel.Contains(addr) && !usedTunnel[addr] && !usedSources[addr] {
+			return addr.String(), nil
+		}
+	}
+	return "", errors.New("could not allocate a distinct local Exit tunnel IPv4")
+}

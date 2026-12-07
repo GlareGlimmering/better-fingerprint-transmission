@@ -186,7 +186,8 @@ type ServerConfigOutboundHTTP struct {
 }
 
 type ServerConfigOutboundUDPRelay struct {
-	Addr string `yaml:"addr" json:"addr" validate:"required"`
+	Addr       string `yaml:"addr" json:"addr" validate:"required"`
+	ClientAddr string `yaml:"clientAddr,omitempty" json:"clientAddr,omitempty"`
 }
 
 type ServerConfigOutboundEntry struct {

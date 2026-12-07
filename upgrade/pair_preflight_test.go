@@ -71,6 +71,28 @@ func TestPairManifestRecognizesOnlyThePinnedBFTCoreAssetName(t *testing.T) {
 	}
 }
 
+func TestPairManifestRequiresFixedUDPRelayForMappedEndpoints(t *testing.T) {
+	id := strings.Repeat("a", 40)
+	digest := strings.Repeat("b", 64)
+	p := releasePair{
+		Panel:  pairArtifact{"v2.1.1-trc.1", id, digest},
+		Kernel: pairArtifact{"v1.4.0-trc.1", id, digest},
+		OS:     "linux", Arch: "amd64", AccountConsistency: 2, AccountBandwidth: 1,
+		KernelAsset: bftCoreAsset, UpstreamTag: "v2.14.0", UpstreamCommit: id,
+		ACMEDNSWorker: 1, UDPRelay: 1, UDPRelayClientAddr: 1,
+	}
+	if err := p.validate(p.Panel.Version); err != nil {
+		t.Fatal(err)
+	}
+	for _, caps := range [][2]int{{0, 1}, {1, 2}, {1, -1}} {
+		bad := p
+		bad.UDPRelay, bad.UDPRelayClientAddr = caps[0], caps[1]
+		if err := bad.validate(p.Panel.Version); err == nil {
+			t.Fatalf("accepted fixed and mapped UDP capabilities %v", caps)
+		}
+	}
+}
+
 func TestPairPreflightCompiledArtifacts(t *testing.T) {
 	panel, kernel, p := compiledPairFixture(t)
 	manifest, err := json.Marshal(p)
@@ -107,6 +129,26 @@ func TestPairPreflightCompiledArtifacts(t *testing.T) {
 	}
 	if _, err := preflightReleasePair(context.Background(), release, panel, sums, t.TempDir(), DefaultDependencies()); err != nil {
 		t.Fatal(err)
+	}
+	if p.KernelAsset == bftCoreAsset {
+		p.UDPRelayClientAddr ^= 1
+		badManifest, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		badDir := t.TempDir()
+		badPair := filepath.Join(badDir, pairManifestAsset)
+		badSums := filepath.Join(badDir, ChecksumAsset)
+		badContent := fmt.Sprintf("%s  %s\n%s  %s\n%x  %s\n", p.Panel.SHA256, BinaryAsset, p.Kernel.SHA256, p.kernelAssetName(), sha256.Sum256(badManifest), pairManifestAsset)
+		if err := os.WriteFile(badPair, badManifest, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(badSums, []byte(badContent), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := verifyReleasePairFiles(p.Panel.Version, panel, badSums, badPair, kernel, DefaultDependencies()); err == nil || !strings.Contains(err.Error(), "capabilities do not match") {
+			t.Fatalf("mismatched mapped UDP capability result: %v", err)
+		}
 	}
 	corrupt.Store(true)
 	if _, err := preflightReleasePair(context.Background(), release, panel, sums, t.TempDir(), DefaultDependencies()); err == nil || !strings.Contains(err.Error(), "SHA256 mismatch") {

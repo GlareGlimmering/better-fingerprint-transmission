@@ -3,17 +3,24 @@ package service
 import (
 	"errors"
 	"net/netip"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"h-ui/dao"
 	"h-ui/model/bo"
 	"h-ui/model/entity"
+	"h-ui/service/localexit"
 )
 
 type RelayClientProfile struct {
 	Inbounds  []relayClientInput  `json:"inbounds"`
 	Outbounds []relayClientOutput `json:"outbounds"`
+	BFTPeer   *relayClientPeer    `json:"bftPeer,omitempty"`
+}
+
+type relayClientPeer struct {
+	TunnelIPv4 string `json:"tunnelIPv4"`
 }
 
 type relayClientInput struct {
@@ -49,10 +56,19 @@ type relayClientObfs struct {
 // BuildRelayClientProfile exports the saved binding for one account. It does
 // not change the runtime or substitute another outbound for a missing relay.
 func BuildRelayClientProfile(accountID int64, listenPort uint16, serverName string) (RelayClientProfile, error) {
+	return buildRelayClientProfile(accountID, listenPort, serverName, "")
+}
+
+// BuildRelayClientProfileWithPeer includes BFT metadata for Local provisioning.
+func BuildRelayClientProfileWithPeer(accountID int64, listenPort uint16, serverName string) (RelayClientProfile, error) {
+	return buildRelayClientProfile(accountID, listenPort, serverName, filepath.Join(localExitDir, "peers.json"))
+}
+
+func buildRelayClientProfile(accountID int64, listenPort uint16, serverName, peersPath string) (RelayClientProfile, error) {
 	hysteria2ConfigApplyMutex.Lock()
+	defer hysteria2ConfigApplyMutex.Unlock()
 	account, accountErr := dao.GetAccount("id = ? and role = ? and deleted = 0", accountID, "user")
 	config, configErr := GetHysteria2Config()
-	hysteria2ConfigApplyMutex.Unlock()
 	if accountErr != nil {
 		return RelayClientProfile{}, errors.New("active relay account not found")
 	}
@@ -64,6 +80,11 @@ func BuildRelayClientProfile(accountID int64, listenPort uint16, serverName stri
 	if err != nil {
 		return RelayClientProfile{}, err
 	}
+	if peersPath != "" {
+		if err := profile.includeAssignedPeer(config, AccountOutbound(account), peersPath); err != nil {
+			return RelayClientProfile{}, err
+		}
+	}
 	node, err := subscriptionNodeForAccount(account)
 	if err != nil {
 		return RelayClientProfile{}, err
@@ -73,6 +94,29 @@ func BuildRelayClientProfile(accountID int64, listenPort uint16, serverName stri
 		profile.Outbounds[0].TLS.ServerName = node.Address
 	}
 	return profile, nil
+}
+
+func (profile *RelayClientProfile) includeAssignedPeer(config bo.Hysteria2ServerConfig, binding, path string) error {
+	for _, entry := range config.Outbounds {
+		if !localExitOutboundMatches(entry, binding) {
+			continue
+		}
+		peers, err := localexit.LoadPeers(path)
+		if err != nil {
+			return err
+		}
+		for _, peer := range peers {
+			if !strings.EqualFold(peer.ID, binding) || peer.Disabled {
+				continue
+			}
+			if addr, err := netip.ParseAddr(peer.TunnelIPv4); err == nil && addr.Is4() {
+				profile.BFTPeer = &relayClientPeer{TunnelIPv4: addr.String()}
+				return nil
+			}
+		}
+		return errors.New("assigned local Exit Peer IPv4 is unavailable")
+	}
+	return nil
 }
 
 func relayClientProfile(config bo.Hysteria2ServerConfig, account entity.Account, listenPort uint16, serverName string) (RelayClientProfile, error) {
@@ -125,7 +169,11 @@ func relayClientProfile(config bo.Hysteria2ServerConfig, account entity.Account,
 		output.Obfs = &relayClientObfs{Type: "salamander", Password: *config.Obfs.Salamander.Password}
 	}
 
-	endpoint, err := netip.ParseAddrPort(relay.UDPRelay.Addr)
+	target := relay.UDPRelay.Addr
+	if relay.UDPRelay.ClientAddr != "" {
+		target = relay.UDPRelay.ClientAddr
+	}
+	endpoint, err := netip.ParseAddrPort(target)
 	if err != nil {
 		return profile, errors.New("fixed UDP relay endpoint is invalid")
 	}

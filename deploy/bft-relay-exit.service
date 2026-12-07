@@ -1,0 +1,26 @@
+[Unit]
+Description=BFT Relay Local Exit
+After=network-online.target nftables.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/bft-relay-exit/settings.json
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/h-ui/h-ui local-exit-runtime apply
+ExecReload=/usr/local/h-ui/h-ui local-exit-runtime apply
+ExecStop=/usr/local/h-ui/h-ui local-exit-runtime down
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+TimeoutStartSec=90
+TimeoutStopSec=20
+UMask=0077
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

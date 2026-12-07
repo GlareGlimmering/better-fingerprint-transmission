@@ -2,6 +2,7 @@ package vo
 
 type AccountOutboundOption struct {
 	Name   string `json:"name"`
+	Label  string `json:"label,omitempty"`
 	Type   string `json:"type"`
 	Source string `json:"source"`
 	Reason string `json:"reason,omitempty"`

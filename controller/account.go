@@ -45,12 +45,17 @@ func ExportRelayClientProfile(c *gin.Context) {
 		AccountID  int64  `json:"accountId" binding:"required,gt=0"`
 		ListenPort uint16 `json:"listenPort" binding:"required"`
 		ServerName string `json:"serverName" binding:"max=253"`
+		IncludePeer bool `json:"includePeer"`
 	}
 	if c.ShouldBindJSON(&request) != nil {
 		vo.Fail(constant.InvalidError, c)
 		return
 	}
-	profile, err := service.BuildRelayClientProfile(request.AccountID, request.ListenPort, request.ServerName)
+	build := service.BuildRelayClientProfile
+	if request.IncludePeer {
+		build = service.BuildRelayClientProfileWithPeer
+	}
+	profile, err := build(request.AccountID, request.ListenPort, request.ServerName)
 	if err != nil {
 		vo.Fail(err.Error(), c)
 		return

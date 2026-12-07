@@ -192,7 +192,7 @@ test("account rows and outbound tables use protocol-specific icons without an ac
   const accounts = readFileSync(new URL("../src/views/account/list/index.vue", import.meta.url), "utf8");
   const icon = readFileSync(new URL("../src/components/RouteIcon.vue", import.meta.url), "utf8");
   assert.match(component, /<RouteIcon :kind="scope\.row\.protocol"\s*\/>/);
-  assert.match(accounts, /item\.type === "udprelay" \? "relay" : item\.type/);
+  assert.match(accounts, /item\.source === "local_exit" \? "relay-local" : item\.type === "udprelay" \? "relay"/);
   assert.doesNotMatch(accounts, /account-filters|common\.search/);
   for (const protocol of ["vless", "hy2", "socks5", "http", "relay"]) {
     assert.match(icon, new RegExp(`kind === '${protocol}'`));

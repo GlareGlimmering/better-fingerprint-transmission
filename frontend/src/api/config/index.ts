@@ -179,3 +179,37 @@ export function uploadCertFileApi(data: FormData): AxiosPromise<string> {
 export function readACMEDNSValueApi(provider: string, key: string): AxiosPromise<string> {
   return request({ url: "/config/readACMEDNSValue", method: "post", data: { provider, key } });
 }
+
+export interface LocalExitPeerDraft {
+  name: string;
+  publicKey: string;
+  sources: string[];
+}
+export interface LocalExitPeer extends LocalExitPeerDraft {
+  id: string;
+  tunnelIPv4: string;
+  disabled: boolean;
+}
+export interface LocalExitInventory {
+  ready: boolean;
+  reason?: string;
+  keySet: boolean;
+  target?: string;
+  peers: LocalExitPeer[];
+}
+export function listLocalExitPeersApi(): AxiosPromise<LocalExitInventory> {
+  return request({ url: "/config/localExitPeers", method: "get" });
+}
+export function saveLocalExitPeerApi(draft: LocalExitPeerDraft, id?: string): AxiosPromise<Hysteria2ApplyResult> {
+  return request({ url: "/config/localExitPeers", method: "post", data: { ...draft, id } });
+}
+export function deleteLocalExitPeerApi(id: string): AxiosPromise<Hysteria2ApplyResult> {
+  return request({ url: "/config/localExitPeers", method: "delete", data: { id } });
+}
+
+export function copyLocalExitPublicKeyApi(): AxiosPromise<{ publicKey: string }> {
+  return request({ url: "/config/localExitPublicKey", method: "post" });
+}
+export function rotateLocalExitKeyApi(): AxiosPromise<Hysteria2ApplyResult> {
+  return request({ url: "/config/localExitRotateKey", method: "post" });
+}

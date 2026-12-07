@@ -1,5 +1,7 @@
 export interface AccountOutboundOption {
   name: string;
+  label?: string;
+  source?: string;
   type: string;
 }
 

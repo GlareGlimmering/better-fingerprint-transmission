@@ -21,7 +21,11 @@ if kernel["sha256"] != pin["sha256"]:
     raise SystemExit("BFT Core differs from its source and artifact pin")
 info = json.loads(subprocess.check_output([directory / pin["asset"], "version", "--json"]))
 metadata = ("upstreamTag", "upstreamCommit", "accountConsistency", "accountBandwidth", "acmeDNSWorker", "udpRelay")
-if any(info[key] != pin[key] for key in metadata + ("version", "commit")):
+if "udpRelayClientAddr" in pin or "udpRelayClientAddr" in info:
+    if pin.get("udpRelayClientAddr") != 1 or pin.get("udpRelay") != 1:
+        raise SystemExit("Invalid mapped UDP relay capability in the Core pin")
+    metadata += ("udpRelayClientAddr",)
+if any(info.get(key) != pin[key] for key in metadata + ("version", "commit")):
     raise SystemExit("BFT Core capabilities or source identity disagree with the pin")
 pair = {
     "panel": artifact("h-ui-linux-amd64", panel_version, panel_sha),

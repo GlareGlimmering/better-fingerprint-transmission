@@ -414,6 +414,12 @@ func validateOutboundEntry(entry bo.ServerConfigOutboundEntry) error {
 		if err != nil || !addr.Addr().Is4() || addr.Port() == 0 || addr.Addr().IsUnspecified() || addr.Addr().IsMulticast() || addr.Addr() == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
 			return fmt.Errorf("outbound %q requires a unicast IPv4 address and UDP port", name)
 		}
+		if logical := entry.UDPRelay.ClientAddr; logical != "" {
+			client, err := netip.ParseAddrPort(logical)
+			if err != nil || !addr.Addr().IsLoopback() || !mappedRelayTargets.Contains(client.Addr()) || client.Port() == 0 {
+				return fmt.Errorf("outbound %q requires a loopback endpoint and a separate logical IPv4 target", name)
+			}
+		}
 	case "http":
 		// Retain compatibility with previously imported official Hysteria2
 		// configurations. The managed UI will expose only DIRECT and SOCKS5.
