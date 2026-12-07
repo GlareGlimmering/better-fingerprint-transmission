@@ -9,17 +9,39 @@ import (
 var errUDPRelayTarget = errors.New("UDP relay refused a destination other than its configured endpoint")
 
 type udpRelayOutbound struct {
-	endpoint netip.AddrPort
+	endpoint   netip.AddrPort
+	clientAddr netip.AddrPort
 }
 
 func NewUDPRelayOutbound(addr string) (PluggableOutbound, error) {
+	endpoint, err := parseUDPRelayAddr(addr)
+	if err != nil {
+		return nil, err
+	}
+	return &udpRelayOutbound{endpoint: endpoint, clientAddr: endpoint}, nil
+}
+
+// NewLocalUDPRelayOutbound maps exactly one client address to a loopback peer.
+func NewLocalUDPRelayOutbound(addr, clientAddr string) (PluggableOutbound, error) {
+	endpoint, err := parseUDPRelayAddr(addr)
+	if err != nil || !endpoint.Addr().IsLoopback() {
+		return nil, errors.New("UDP relay addr must be a literal IPv4 loopback address with a nonzero port when clientAddr is set")
+	}
+	target, err := parseUDPRelayAddr(clientAddr)
+	if err != nil || target == endpoint {
+		return nil, errors.New("UDP relay clientAddr must be a literal unicast IPv4 address with a nonzero port, distinct from addr")
+	}
+	return &udpRelayOutbound{endpoint: endpoint, clientAddr: target}, nil
+}
+
+func parseUDPRelayAddr(addr string) (netip.AddrPort, error) {
 	endpoint, err := netip.ParseAddrPort(addr)
 	if err != nil || !endpoint.Addr().Is4() || endpoint.Port() == 0 ||
 		endpoint.Addr().IsUnspecified() || endpoint.Addr().IsMulticast() ||
 		endpoint.Addr() == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
-		return nil, errors.New("UDP relay endpoint must be a literal unicast IPv4 address with a nonzero port")
+		return netip.AddrPort{}, errors.New("UDP relay endpoint must be a literal unicast IPv4 address with a nonzero port")
 	}
-	return &udpRelayOutbound{endpoint: endpoint}, nil
+	return endpoint, nil
 }
 
 func (*udpRelayOutbound) DisableRequestHook() bool { return true }
@@ -30,7 +52,7 @@ func (*udpRelayOutbound) TCP(*AddrEx) (net.Conn, error) {
 
 func (o *udpRelayOutbound) CheckUDP(addr *AddrEx) error {
 	ip, err := netip.ParseAddr(addr.Host)
-	if err != nil || ip != o.endpoint.Addr() || addr.Port != o.endpoint.Port() {
+	if err != nil || ip != o.clientAddr.Addr() || addr.Port != o.clientAddr.Port() {
 		return errUDPRelayTarget
 	}
 	return nil
@@ -47,7 +69,7 @@ func (o *udpRelayOutbound) UDP(addr *AddrEx) (UDPConn, error) {
 	}
 	return &udpRelayConn{
 		UDPConn: conn, outbound: o,
-		peer: AddrEx{Host: o.endpoint.Addr().String(), Port: o.endpoint.Port()},
+		peer: AddrEx{Host: o.clientAddr.Addr().String(), Port: o.clientAddr.Port()},
 	}, nil
 }
 

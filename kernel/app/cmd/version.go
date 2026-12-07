@@ -29,20 +29,21 @@ func runVersionCmd(cmd *cobra.Command, args []string) error {
 	}
 	if machine {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
-			Product        string `json:"product"`
-			UpstreamTag    string `json:"upstreamTag"`
-			UpstreamCommit string `json:"upstreamCommit"`
-			Version        string `json:"version"`
-			Commit         string `json:"commit"`
-			OS             string `json:"os"`
-			Arch           string `json:"arch"`
-			ACMEDNSWorker  int    `json:"acmeDNSWorker"`
-			UDPRelay       int    `json:"udpRelay"`
+			Product            string `json:"product"`
+			UpstreamTag        string `json:"upstreamTag"`
+			UpstreamCommit     string `json:"upstreamCommit"`
+			Version            string `json:"version"`
+			Commit             string `json:"commit"`
+			OS                 string `json:"os"`
+			Arch               string `json:"arch"`
+			ACMEDNSWorker      int    `json:"acmeDNSWorker"`
+			UDPRelayClientAddr int    `json:"udpRelayClientAddr"`
+			UDPRelay           int    `json:"udpRelay"`
 			trafficlogger.Capabilities
 		}{
 			Product: appName, UpstreamTag: appUpstreamTag, UpstreamCommit: appUpstreamCommit,
 			Version: appVersion, Commit: appCommit, OS: runtime.GOOS, Arch: runtime.GOARCH,
-			ACMEDNSWorker: 1, UDPRelay: 1, Capabilities: trafficlogger.CurrentCapabilities(),
+			ACMEDNSWorker: 1, UDPRelay: 1, UDPRelayClientAddr: 1, Capabilities: trafficlogger.CurrentCapabilities(),
 		})
 	}
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), appAboutLong)

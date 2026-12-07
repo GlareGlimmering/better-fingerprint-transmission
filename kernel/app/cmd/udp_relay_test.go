@@ -30,6 +30,12 @@ func TestUDPRelayRequiresStrictRouting(t *testing.T) {
 }
 
 func TestUDPRelayThroughQUIC(t *testing.T) {
+	t.Run("direct endpoint", func(t *testing.T) { testUDPRelayThroughQUIC(t, false) })
+	t.Run("logical endpoint", func(t *testing.T) { testUDPRelayThroughQUIC(t, true) })
+}
+
+func testUDPRelayThroughQUIC(t *testing.T, mapped bool) {
+	t.Helper()
 	listen := func() *net.UDPConn {
 		conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 		require.NoError(t, err)
@@ -37,7 +43,11 @@ func TestUDPRelayThroughQUIC(t *testing.T) {
 		return conn
 	}
 	peer, other, listener := listen(), listen(), listen()
-	target, wrongPort := peer.LocalAddr().String(), other.LocalAddr().String()
+	endpoint, wrongPort := peer.LocalAddr().String(), other.LocalAddr().String()
+	target, clientAddr := endpoint, ""
+	if mapped {
+		target, clientAddr = "198.18.0.1:9000", "198.18.0.1:9000"
+	}
 	_, port, err := net.SplitHostPort(target)
 	require.NoError(t, err)
 	wrongIP := net.JoinHostPort("127.0.0.2", port)
@@ -47,7 +57,7 @@ func TestUDPRelayThroughQUIC(t *testing.T) {
 	c := serverConfig{
 		Outbounds: []serverConfigOutboundEntry{
 			{Name: "DIRECT", Type: "direct"},
-			{Name: "WG", Type: "udpRelay", UDPRelay: serverConfigOutboundUDPRelay{Addr: target}},
+			{Name: "WG", Type: "udpRelay", UDPRelay: serverConfigOutboundUDPRelay{Addr: endpoint, ClientAddr: clientAddr}},
 		},
 		UserOutbounds: map[string]string{"relay": "wg", "ordinary": "DIRECT"},
 		Auth: serverConfigAuth{
@@ -112,6 +122,10 @@ func TestUDPRelayThroughQUIC(t *testing.T) {
 	require.NoError(t, wrongFirst.Send([]byte("hook must not rewrite this"), wrongPort))
 	require.NoError(t, udp.Send([]byte("incorrect port"), wrongPort))
 	require.NoError(t, udp.Send([]byte("incorrect IP"), wrongIP))
+	if mapped {
+		require.NoError(t, udp.Send([]byte("physical loopback address"), endpoint))
+		require.NoError(t, udp.Send([]byte("incorrect logical port"), "198.18.0.1:9001"))
+	}
 	require.NoError(t, other.SetReadDeadline(time.Now().Add(150*time.Millisecond)))
 	_, _, err = other.ReadFromUDP(buf)
 	var timeout net.Error

@@ -45,6 +45,8 @@ with open(sys.argv[1]) as stream:
 actual = json.load(sys.stdin)
 keys = ("version", "commit", "upstreamTag", "upstreamCommit",
         "accountConsistency", "accountBandwidth", "acmeDNSWorker", "udpRelay")
+if "udpRelayClientAddr" in pin:
+    keys += ("udpRelayClientAddr",)
 expected = {**{key: pin[key] for key in keys}, "product": "BFT Core", "os": "linux", "arch": "amd64"}
 if "udpRelayClientAddr" in pin:
     expected["udpRelayClientAddr"] = pin["udpRelayClientAddr"]
