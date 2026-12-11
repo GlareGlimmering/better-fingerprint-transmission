@@ -241,6 +241,10 @@ func TestServerConfig(t *testing.T) {
 				Name: "wireguard", Type: "udpRelay",
 				UDPRelay: serverConfigOutboundUDPRelay{Addr: "127.0.0.1:51820", ClientAddr: "198.18.0.1:9000", Disabled: true},
 			},
+			{
+				Name: "dynamic", Type: "udpRelay",
+				UDPRelay: serverConfigOutboundUDPRelay{Host: "exit.example.test", Port: 51824, ClientAddr: "198.18.0.2:9000"},
+			},
 		},
 		UserOutbounds: map[string]string{
 			"alice": "goodstuff",

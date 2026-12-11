@@ -26,7 +26,12 @@ type TrafficStatsServer interface {
 }
 
 func NewTrafficStatsServer(secret string) TrafficStatsServer {
+	return NewTrafficStatsServerWithRelayStatus(secret, nil)
+}
+
+func NewTrafficStatsServerWithRelayStatus(secret string, status func() any) TrafficStatsServer {
 	return &trafficStatsServerImpl{
+		relayStatus: status,
 		StatsMap:    make(map[string]*trafficStatsEntry),
 		connections: make(map[string]map[*trackedConnection]struct{}),
 		budgets:     make(map[int64]*accountBudget),
@@ -38,6 +43,7 @@ func NewTrafficStatsServer(secret string) TrafficStatsServer {
 }
 
 type trafficStatsServerImpl struct {
+	relayStatus     func() any
 	Mutex           sync.RWMutex
 	StatsMap        map[string]*trafficStatsEntry
 	OnlineMap       map[string]int
@@ -117,6 +123,12 @@ func (s *trafficStatsServerImpl) ServeHTTP(w http.ResponseWriter, r *http.Reques
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/" {
 		_, _ = w.Write([]byte(indexHTML))
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/udp-relays" && s.Secret != "" && s.relayStatus != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(s.relayStatus())
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/traffic" {

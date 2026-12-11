@@ -155,3 +155,35 @@ func (h *redirectUDPRelayTestHook) UDP(_ [][]byte, addr *string) (bool, error) {
 	*addr = h.target
 	return true, nil
 }
+
+func TestUDPRelayDNSConfig(t *testing.T) {
+	good := serverConfigOutboundUDPRelay{Host: "exit.example", Port: 51820, ClientAddr: "198.18.0.1:9000"}
+	c := serverConfig{UserOutbounds: map[string]string{"strict": "exit"}, Outbounds: []serverConfigOutboundEntry{{Name: "exit", Type: "udpRelay", UDPRelay: good}}}
+	config := &server.Config{}
+	require.NoError(t, c.fillOutboundConfig(config))
+	require.Contains(t, dnsRelays(config), "exit")
+	_, ob, ok := config.OutboundSelector.Select("strict")
+	require.True(t, ok)
+	require.NoError(t, ob.CheckUDP(nil, good.ClientAddr))
+	require.Error(t, ob.CheckUDP(nil, "11.22.33.41:51820"))
+	_, err := ob.UDP(nil, good.ClientAddr)
+	require.Error(t, err)
+	for _, alter := range []func(*serverConfigOutboundUDPRelay){
+		func(cfg *serverConfigOutboundUDPRelay) { cfg.Addr = "127.0.0.1:51820" },
+		func(cfg *serverConfigOutboundUDPRelay) { cfg.Port = -1 },
+		func(cfg *serverConfigOutboundUDPRelay) { cfg.Port = 65536 },
+		func(cfg *serverConfigOutboundUDPRelay) { cfg.Port = 0 },
+		func(cfg *serverConfigOutboundUDPRelay) { cfg.Host = "" },
+		func(cfg *serverConfigOutboundUDPRelay) { cfg.ClientAddr = "" },
+	} {
+		c.Outbounds[0].UDPRelay = good
+		alter(&c.Outbounds[0].UDPRelay)
+		require.Error(t, c.fillOutboundConfig(&server.Config{}))
+	}
+	good.Disabled = true
+	c.Outbounds[0].UDPRelay = good
+	require.NoError(t, c.fillOutboundConfig(config))
+	require.Empty(t, dnsRelays(config))
+	_, _, ok = config.OutboundSelector.Select("strict")
+	require.False(t, ok)
+}
