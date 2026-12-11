@@ -291,6 +291,8 @@ type serverConfigOutboundHTTP struct {
 }
 
 type serverConfigOutboundUDPRelay struct {
+	Host       string `mapstructure:"host"`
+	Port       int    `mapstructure:"port"`
 	ClientAddr string `mapstructure:"clientAddr"`
 	Addr       string `mapstructure:"addr"`
 	Disabled   bool   `mapstructure:"disabled"`
@@ -305,7 +307,15 @@ type serverConfigOutboundEntry struct {
 	UDPRelay serverConfigOutboundUDPRelay `mapstructure:"udpRelay"`
 }
 
+func dnsRelays(config *server.Config) map[string]*outbounds.DNSRelay {
+	if selector, ok := config.OutboundSelector.(*staticUserOutboundSelector); ok {
+		return selector.relays
+	}
+	return nil
+}
+
 type staticUserOutboundSelector struct {
+	relays    map[string]*outbounds.DNSRelay
 	bindings  map[string]string
 	outbounds map[string]server.Outbound
 }
@@ -1418,7 +1428,13 @@ func (c *serverConfig) fillOutboundConfig(hyConfig *server.Config) error {
 			}
 			bindings[authID] = name
 		}
-		hyConfig.OutboundSelector = &staticUserOutboundSelector{bindings: bindings, outbounds: named}
+		relays := make(map[string]*outbounds.DNSRelay)
+		for _, entry := range obs {
+			if relay, ok := entry.Outbound.(*outbounds.DNSRelay); ok && named[strings.ToLower(entry.Name)] != nil {
+				relays[entry.Name] = relay
+			}
+		}
+		hyConfig.OutboundSelector = &staticUserOutboundSelector{bindings: bindings, outbounds: named, relays: relays}
 	}
 	return nil
 }
@@ -1452,7 +1468,15 @@ func (c *serverConfig) outboundEntries() ([]outbounds.OutboundEntry, error) {
 				if len(c.UserOutbounds) == 0 {
 					return nil, configError{Field: "userOutbounds", Err: errors.New("UDP relay requires strict user outbound routing")}
 				}
-				if entry.UDPRelay.ClientAddr == "" {
+				if cfg := entry.UDPRelay; cfg.Host != "" || cfg.Port != 0 {
+					if cfg.Addr != "" || cfg.Port < 1 || cfg.Port > 65535 {
+						return nil, configError{Field: "outbounds.udpRelay", Err: errors.New("DNS relay requires host, port (1-65535) and clientAddr without addr")}
+					}
+					ob, err = outbounds.NewDNSRelay(cfg.Host, uint16(cfg.Port), cfg.ClientAddr)
+					if err != nil {
+						err = configError{Field: "outbounds.udpRelay", Err: err}
+					}
+				} else if entry.UDPRelay.ClientAddr == "" {
 					ob, err = outbounds.NewUDPRelayOutbound(entry.UDPRelay.Addr)
 					if err != nil {
 						err = configError{Field: "outbounds.udpRelay.addr", Err: err}
@@ -1624,7 +1648,14 @@ func (c *serverConfig) fillEventLogger(hyConfig *server.Config) error {
 
 func (c *serverConfig) fillTrafficLogger(hyConfig *server.Config) error {
 	if c.TrafficStats.Listen != "" {
-		tss := trafficlogger.NewTrafficStatsServer(c.TrafficStats.Secret)
+		relays := dnsRelays(hyConfig)
+		tss := trafficlogger.NewTrafficStatsServerWithRelayStatus(c.TrafficStats.Secret, func() any {
+			statuses := make(map[string]outbounds.DNSRelayStatus, len(relays))
+			for name, relay := range relays {
+				statuses[name] = relay.Status()
+			}
+			return statuses
+		})
 		hyConfig.TrafficLogger = tss
 		go runTrafficStatsServer(c.TrafficStats.Listen, tss)
 	}
@@ -1854,6 +1885,11 @@ func runServer(v *viper.Viper) {
 	s, err := server.NewServer(hyConfig)
 	if err != nil {
 		logger.Fatal("failed to initialize server", zap.Error(err))
+	}
+	relayCtx, cancelRelays := context.WithCancel(context.Background())
+	defer cancelRelays()
+	for _, relay := range dnsRelays(hyConfig) {
+		go relay.Run(relayCtx)
 	}
 	if config.Listen != "" {
 		logger.Info("server up and running", zap.String("listen", config.Listen))
