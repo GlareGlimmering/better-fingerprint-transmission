@@ -1,13 +1,14 @@
 {
   "upstreamTag": "v2.14.0",
   "upstreamCommit": "c2b181e0b0e72b077e4b0b7297735af14d1f9929",
-  "commit": "0124a406df4ea14a9dbbfb2b3e4a3bd4e3496911",
-  "version": "v1.4.0-trc.1",
-  "sha256": "f8a9bce9ad8416c28ee3bc83223c49b3622684dc36ef492d46f2125a5a19fdbf",
+  "commit": "67847e084e74f218757926ff5defc847e998ee68",
+  "version": "v1.5.0-trc.1",
+  "sha256": "28625dade2c4661591ad7fe12b29af5c58f856290cbc4b1e0a129e25603c7df7",
   "asset": "bft-core-linux-amd64",
   "accountConsistency": 2,
   "accountBandwidth": 1,
   "acmeDNSWorker": 1,
   "udpRelay": 1,
-  "udpRelayClientAddr": 1
+  "udpRelayClientAddr": 1,
+  "udpRelayDNS": 1
 }
