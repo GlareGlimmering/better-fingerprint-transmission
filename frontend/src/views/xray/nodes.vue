@@ -16,7 +16,7 @@
         <StandardRoutes :install-locked="installLocked" :active="activeLane === 'standard'" @open-runtime="activeLane = 'runtime'" />
       </el-tab-pane>
       <el-tab-pane :label="$t('xray.strictRoutes')" name="strict" lazy>
-        <FixedUDPRelays :install-locked="installLocked" />
+        <FixedUDPRelays :install-locked="installLocked" :active="activeLane === 'strict'" />
         <LocalExitPeers :install-locked="installLocked" />
       </el-tab-pane>
       <el-tab-pane :label="$t('xray.runtimeTab')" name="runtime" lazy>

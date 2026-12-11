@@ -18,6 +18,10 @@ import {
   AccountVo,
 } from "./types";
 
+export function downloadLocalProfile(accountId: number, listenPort: number): AxiosPromise<object> {
+  return request({ url: "/account/exportRelayClientProfile", method: "post", data: { accountId, listenPort } });
+}
+
 export function bindUnassignedOutboundsApi(bindings: Record<string, string>): AxiosPromise<AccountUpdateResult> {
   return request({ url: "/account/bindUnassignedOutbounds", method: "post", data: { bindings } });
 }

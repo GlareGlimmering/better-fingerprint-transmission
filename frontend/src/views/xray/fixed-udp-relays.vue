@@ -18,6 +18,32 @@
         <template #default="{ row }"><el-button link type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor(row)"><RouteIcon kind="relay" />{{ row.name }}</el-button></template>
       </el-table-column>
       <el-table-column prop="addr" :label="$t('hysteria.relayEndpoint')" min-width="160" show-overflow-tooltip />
+      <el-table-column v-if="hasDNS" :label="$t('xray.localExitTarget')" min-width="164">
+        <template #default="{ row }">
+          <el-button v-if="row.clientAddr" link type="primary" @click="copyTarget(row.clientAddr)">
+            <code>{{ row.clientAddr }}</code>
+          </el-button>
+          <span v-else>—</span>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="hasDNS" :label="$t('xray.dnsStatus')" min-width="178">
+        <template #default="{ row }">
+          <el-popover v-if="row.clientAddr" trigger="click" :width="300">
+            <template #reference>
+              <button type="button" class="dns-summary">
+                <el-tag :type="statusType(stateFor(row.name))">{{ $t('xray.dnsStates.' + stateFor(row.name)) }}</el-tag>
+                <code v-if="status(row.name)?.ip">{{ status(row.name)?.ip }}</code>
+              </button>
+            </template>
+            <div v-for="key in timeKeys" :key="key" class="dns-detail">
+              <span>{{ $t('xray.' + key) }}</span><span>{{ formatTime(status(row.name)?.[key]) }}</span>
+            </div>
+            <p v-if="status(row.name)?.reason">{{ reasonText(status(row.name)?.reason) }}</p>
+            <p class="hui-section-description">{{ $t("xray.dnsHint") }}</p>
+          </el-popover>
+          <span v-else>—</span>
+        </template>
+      </el-table-column>
       <el-table-column :label="$t('common.operate')" min-width="136">
         <template #default="{ row }">
           <el-button link type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor(row)">
@@ -42,7 +68,7 @@
       <el-row :gutter="12">
         <el-col :xs="24" :sm="15">
           <el-form-item :label="$t('xray.relayIPv4')" required>
-            <el-input v-model="draft.ipv4" placeholder="192.0.2.10" />
+            <el-input v-model="draft.host" placeholder="exit.example.com / 192.0.2.10" />
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="9">
@@ -51,11 +77,12 @@
           </el-form-item>
         </el-col>
       </el-row>
+      <el-alert v-if="switchingTarget" type="warning" :closable="false" :title="$t('xray.dnsMigration')" />
       <el-alert v-if="saveError" type="error" :closable="false" :title="saveError" />
     </el-form>
     <template #footer>
       <el-button :disabled="saving" @click="visible = false">{{ $t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" :disabled="saving || installLocked || !draft.name.trim() || !draft.ipv4.trim() || !draft.port" @click="save">
+      <el-button type="primary" :loading="saving" :disabled="saving || installLocked || !draft.name.trim() || !draft.host.trim() || !draft.port" @click="save">
         {{ $t("common.save") }}
       </el-button>
     </template>
@@ -66,9 +93,12 @@
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import RouteIcon from "@/components/RouteIcon.vue";
-import { relayEndpoint } from "./relay-endpoint";
+import { copyText } from "@/utils/clipboard";
+import { isRelayDomain, relayEndpoint } from "./relay-endpoint";
 import {
   addFixedUDPRelayApi,
+  getRelayDNSApi,
+  type RelayDNSInventory,
   deleteFixedUDPRelayApi,
   listFixedUDPRelaysApi,
   updateFixedUDPRelayApi,
@@ -78,7 +108,7 @@ import {
   type Hysteria2ApplyResult,
 } from "@/api/config";
 
-const props = defineProps<{ installLocked: boolean }>();
+const props = defineProps<{ installLocked: boolean; active: boolean }>();
 const { t } = useI18n();
 const previousName = ref("");
 const inventory = ref<FixedUDPRelayInventory>();
@@ -87,10 +117,58 @@ const loadFailed = ref(false);
 const visible = ref(false);
 const saving = ref(false);
 const saveError = ref("");
-const draft = reactive({ name: "", ipv4: "", port: undefined as number | undefined });
+const draft = reactive({ name: "", host: "", port: undefined as number | undefined });
 let pageClosed = false;
 
-onBeforeUnmount(() => { pageClosed = true; });
+const hasDNS = computed(() => inventory.value?.relays.some(r => r.clientAddr));
+const switchingTarget = computed(() => {
+  const original = inventory.value?.relays.find(r => r.name === previousName.value);
+  return !!original && !!original.clientAddr !== isRelayDomain(draft.host);
+});
+const dns = ref<RelayDNSInventory>();
+const status = (name: string) => dns.value?.relays?.[name];
+const timeKeys = ["lastAttempt", "lastSuccess", "expiresAt"] as const;
+const formatTime = (value?: string) => value ? new Date(value).toLocaleString() : "—";
+const stateFor = (name: string) => {
+  if (dns.value && !dns.value.running) return "stopped";
+  const s = status(name)?.state;
+  if (!s) return dns.value?.available ? "inactive" : "unknown";
+  return ["pending", "ready", "stale", "expired", "blocked", "error", "stopped"].includes(s) ? s : "unknown";
+};
+const statusType = (s: string) => s === "ready" ? "success" : s === "stale" ? "warning" :
+  ["expired", "blocked", "error"].includes(s) ? "danger" : "info";
+const reasonText = (reason?: string) =>
+  reason && ["local_network", "no_ipv4", "lookup_failed", "unsafe_address", "multiple_addresses"].includes(reason)
+    ? t("xray.dnsReasons." + reason) : reason;
+async function copyTarget(target: string) {
+  if (await copyText(target)) ElMessage.success(t("common.copySuccess"));
+  else ElMessage.error(t("xray.localExitCopyFailed"));
+}
+
+let timer: number | undefined;
+let generation = 0;
+const shouldPoll = () => !pageClosed && props.active && hasDNS.value && !document.hidden && !saving.value;
+async function refreshDNS() {
+  window.clearTimeout(timer);
+  const request = ++generation;
+  if (!shouldPoll()) return;
+  try {
+    const { data } = await getRelayDNSApi();
+    if (request === generation) dns.value = data;
+  } catch {
+    if (request === generation) dns.value = undefined;
+  } finally {
+    if (request === generation && shouldPoll()) timer = window.setTimeout(refreshDNS, 10_000);
+  }
+}
+watch([() => props.active, inventory, saving], refreshDNS);
+onMounted(() => document.addEventListener("visibilitychange", refreshDNS));
+onBeforeUnmount(() => {
+  pageClosed = true;
+  generation++;
+  window.clearTimeout(timer);
+  document.removeEventListener("visibilitychange", refreshDNS);
+});
 
 const load = async () => {
   loading.value = true;
@@ -106,8 +184,8 @@ const load = async () => {
 
 const openEditor = (relay?: FixedUDPRelay) => {
   previousName.value = relay?.name ?? "";
-  const [ipv4 = "", port] = relay?.addr.split(":") ?? [];
-  Object.assign(draft, { name: relay?.name ?? "", ipv4, port: port ? Number(port) : undefined });
+  const [host = "", port] = relay?.addr.split(":") ?? [];
+  Object.assign(draft, { name: relay?.name ?? "", host, port: port ? Number(port) : undefined });
   saveError.value = "";
   visible.value = true;
 };
@@ -115,9 +193,13 @@ const openEditor = (relay?: FixedUDPRelay) => {
 const save = async () => {
   const name = draft.name.trim();
   if (props.installLocked || saving.value || !inventory.value?.supported || !name) return;
-  const addr = relayEndpoint(draft.ipv4, draft.port);
+  const addr = relayEndpoint(draft.host, draft.port);
   if (!addr) {
     saveError.value = t("xray.relayEndpointRequired");
+    return;
+  }
+  if (isRelayDomain(draft.host) && !inventory.value.dnsSupported) {
+    saveError.value = t("xray.dnsUnsupported");
     return;
   }
   const relay = { name, addr };
@@ -151,6 +233,7 @@ const applyRelayChange = async (request: () => Promise<{ data: Hysteria2ApplyRes
       saveError.value = t("hysteria.configResultUnknown");
     } else {
       visible.value = false;
+      dns.value = undefined;
       ElMessage.success(t("hysteria.configApplied"));
       await load();
     }
@@ -168,4 +251,6 @@ onMounted(load);
 
 <style scoped>
 .relay-port { width: 100%; }
+.dns-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; background: none; border: 0; cursor: pointer; color: inherit; padding: 4px 0; }
+.dns-detail { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-variant-numeric: tabular-nums; }
 </style>

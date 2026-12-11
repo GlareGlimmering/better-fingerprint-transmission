@@ -87,7 +87,13 @@ func BeginHysteria2ConfigApply(c *gin.Context) {
 	beginHysteria2Job(c, func() error { return applyHysteria2Config(config) })
 }
 
+func RelayDNSStatuses(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	vo.Success(service.RelayDNSStatuses(), c)
+}
+
 func ListFixedUDPRelays(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	inventory, err := service.ListFixedUDPRelays()
 	if err != nil {
 		vo.Fail(err.Error(), c)

@@ -7,7 +7,9 @@ import { relayEndpoint } from "../src/views/xray/relay-endpoint.ts";
 
 test("relay IPv4 and port fields produce the existing endpoint format", () => {
   assert.equal(relayEndpoint(" 192.0.2.10 ", 51820), "192.0.2.10:51820");
-  for (const address of ["", "192.0.2.256", "192.168.01.2", "0.0.0.0", "224.0.0.1", "example.net", "::1"]) {
+  assert.equal(relayEndpoint("  My-Exit.Example.org. ", 65535), "my-exit.example.org:65535");
+  assert.equal(relayEndpoint("a.example", 1), "a.example:1");
+  for (const address of ["a..b", "-abc.test", "a.789", "name", "https://a.test", "x.t:3", "x".repeat(64) + ".test", "", "192.0.2.256", "192.168.01.2", "0.0.0.0", "224.0.0.1", "bad_label.net", "::1"]) {
     assert.equal(relayEndpoint(address, 51820), undefined);
   }
   for (const port of [undefined, 0, -1, 1.2, 65536]) {
@@ -172,7 +174,7 @@ test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => 
   assert.match(nodes, /const activeLane = ref\("standard"\)/);
   assert.match(nodes, /<el-tabs v-model="activeLane" class="route-tabs">/);
   assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.standardRoutes'\)" name="standard" lazy>\s*<StandardRoutes :install-locked="installLocked"/);
-  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays :install-locked="installLocked" \/>/);
+  assert.match(nodes, /<el-tab-pane :label="\$t\('xray\.strictRoutes'\)" name="strict" lazy>\s*<FixedUDPRelays :install-locked="installLocked" :active="activeLane === 'strict'" \/>/);
   assert.match(nodes, /name="runtime" lazy>\s*<OutboundRuntime/);
   assert.doesNotMatch(nodes, /el-collapse/);
   assert.doesNotMatch(nodes, /getXrayStatusApi|editor\.uuid/);

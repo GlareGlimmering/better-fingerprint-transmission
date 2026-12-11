@@ -15,7 +15,7 @@ PIN = ROOT / "model/constant/hy2-pair.json"
 UPSTREAM = "https://github.com/HyNetworks/hysteria.git"
 VERSION = re.compile(r"v2\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
-CAPABILITIES = {"accountConsistency": 2, "accountBandwidth": 1, "acmeDNSWorker": 1, "udpRelay": 1}
+CAPABILITIES = {"accountConsistency": 2, "accountBandwidth": 1, "acmeDNSWorker": 1, "udpRelay": 1, "udpRelayClientAddr": 1, "udpRelayDNS": 1}
 
 
 def capture(args, directory, **kwargs):

@@ -23,6 +23,7 @@ jobs:
           - { state: trc, baseline: bft-trc }
           - { state: trc, baseline: bft-stable }
           - { state: trc, baseline: bft-v1.0.3 }
+          - { state: trc, baseline: bft-v2.1.0 }
           - { state: fresh, baseline: bft-core }
     steps:
       - name: Require a real systemd VM
@@ -55,7 +56,12 @@ jobs:
           STATE: ${{ matrix.state }}
           BASELINE: ${{ matrix.baseline }}
         run: |
-          if [[ "$BASELINE" == bft-v1.0.3 ]]; then
+          if [[ "$BASELINE" == bft-v2.1.0 ]]; then
+            tag=v2.1.0
+            kernel_asset=bft-core-linux-amd64
+            panel_hash=67e1a31db0b47ea6bb08d18956c0854a17bb74a9e860b52f5fea04699f285ec3
+            kernel_hash=7dfe27c9ed9a5524d1f869d4058dcf2e9b43f8db3466fc9d3ef82d233ae0925d
+          elif [[ "$BASELINE" == bft-v1.0.3 ]]; then
             tag=v1.0.3
             kernel_asset=bft-core-linux-amd64
             panel_hash=eb43bf3206e6b746f9df6306775e285a92b44f7ebfe42797369440d79882936a

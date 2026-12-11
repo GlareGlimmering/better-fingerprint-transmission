@@ -76,7 +76,7 @@ func TestChangeFixedUDPRelayPreservesExistingConfiguration(t *testing.T) {
 	}
 	for _, invalid := range []FixedUDPRelay{
 		{Name: "wg", Addr: "192.0.2.20:51820"},
-		{Name: "another", Addr: "example.org:51820"},
+		{Name: "another", Addr: "bad_label.org:51820"},
 		{Name: " ", Addr: "192.0.2.20:51820"},
 	} {
 		if err := changeFixedUDPRelay(&config, "", &invalid, nil); err == nil || len(config.Outbounds) != 2 {

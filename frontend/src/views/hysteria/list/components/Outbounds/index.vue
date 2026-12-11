@@ -6,7 +6,7 @@
       @close.stop="handleClose(item)"
       @click="handleInfo(item)"
       size="large"
-      closable
+      :closable="!item.udpRelay?.clientAddr"
     >
       {{ item.name }}
     </el-tag>
@@ -190,7 +190,7 @@
           </el-form-item>
         </el-tooltip>
         <el-form-item v-if="outboundInfo.type === 'udpRelay'" :label="$t('hysteria.relayEndpoint')">
-          <el-tag>{{ outboundInfo.udpRelay?.addr }}</el-tag>
+          <el-tag>{{ outboundInfo.udpRelay?.clientAddr || outboundInfo.udpRelay?.addr }}</el-tag>
         </el-form-item>
         <template v-if="outboundInfo.type === 'socks5'">
           <el-tooltip

@@ -117,7 +117,7 @@ import sys
 with sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True) as db:
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     row = db.execute(
-        "SELECT id, username, con_pass, quota, outbound FROM account WHERE username='smokeuser'"
+        "SELECT id, username, con_pass, quota, outbound, upload_mbps, download_mbps FROM account WHERE username='smokeuser'"
     ).fetchone()
     assert row
     print(row)

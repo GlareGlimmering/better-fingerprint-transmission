@@ -54,9 +54,30 @@ export function getHysteria2ConfigApplyStatusApi(id: string): AxiosPromise<Hyste
 export interface FixedUDPRelay {
   name: string;
   addr: string;
+  clientAddr?: string;
+}
+
+export interface RelayDNSStatus {
+  state: string;
+  ip?: string;
+  lastAttempt?: string;
+  lastSuccess?: string;
+  expiresAt?: string;
+  reason?: string;
+}
+
+export interface RelayDNSInventory {
+  running: boolean;
+  available: boolean;
+  relays: Record<string, RelayDNSStatus> | null;
+}
+
+export function getRelayDNSApi(): AxiosPromise<RelayDNSInventory> {
+  return request({ url: "/config/udpRelayDNS", method: "get" });
 }
 
 export interface FixedUDPRelayInventory {
+  dnsSupported: boolean;
   supported: boolean;
   relays: FixedUDPRelay[];
   legacyAdapterAccounts: { username: string; outbound: string }[] | null;

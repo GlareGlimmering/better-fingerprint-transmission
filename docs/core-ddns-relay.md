@@ -2,7 +2,31 @@
 
 This Core candidate adds `udpRelayDNS: 1` to `version --json`. Verify that flag,
 `udpRelayClientAddr: 1`, `udpRelay: 1`, and the pinned binary identity before
-enabling the domain form. This document covers Core. Panel support is separate.
+enabling the domain form. The Relay panel checks the matching Core before applying a domain entry.
+
+## Using the TRC panel
+
+1. Use the **target release's installer** with an explicit TRC version on a
+   standard published installation. Earlier updaters reject unfamiliar manifest
+   fields. Private builds without published source checksums require a separate
+   maintenance plan. Keep the matched pair and a complete recovery snapshot.
+2. In **Outbound Nodes → BFT Dedicated**, enter the Exit domain and external
+   UDP port in the existing remote relay form. Keep the NAT mapping stable.
+   Save, then bind a dedicated account. Unassigned entries remain in storage
+   and have no live DNS status.
+3. Copy the logical target from the row, or edit the saved account and export
+   its BFT Local profile. Enter the UDP port used by the Local forwarder.
+   Protect the file as a credential. When converting a literal endpoint,
+   change Local once. Editing the domain or Exit port preserves the target.
+   A configuration save can briefly reconnect sessions.
+4. Select the DNS status for the attempt time, last success, lease expiry
+   and failure reason. The tab polls the protected status API while visible.
+   Verify the WireGuard handshake and a transfer separately. The panel never
+   resolves the name or rewrites the runtime on an address change.
+
+The logical pool is 198.18.0.0/15. InnerBFT keeps 198.18.0.1:9000.
+Existing fixed routes do not require migration. The separate local Exit
+service is only needed for InnerBFT and is not provisioned by this installer.
 
 ## Relay configuration
 

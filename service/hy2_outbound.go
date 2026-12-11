@@ -62,7 +62,7 @@ func validateHY2Outbound(node bo.XrayManagedOutbound) error {
 	return nil
 }
 
-func verifyHY2AdapterCore(path string) error {
+func verifyPairedCore(path string) error {
 	version, digest := constant.ManagedHysteria2Pin()
 	file, err := os.Open(path)
 	if err != nil {
@@ -176,7 +176,7 @@ func (a *hy2Adapter) supervise(ctx context.Context, binary string) {
 }
 
 func (a *hy2Adapter) run(parent context.Context, binary string) string {
-	if err := verifyHY2AdapterCore(binary); err != nil {
+	if err := verifyPairedCore(binary); err != nil {
 		return "core_mismatch"
 	}
 	ctx, cancel := context.WithCancel(parent)
@@ -375,7 +375,7 @@ func applyHY2OutboundDraft(previous, next bo.XraySettings) error {
 		}
 		hy2, _ := splitHY2Nodes(next.Outbounds)
 		if len(hy2) > 0 {
-			if err := verifyHY2AdapterCore(util.GetHysteria2BinPath()); err != nil {
+			if err := verifyPairedCore(util.GetHysteria2BinPath()); err != nil {
 				return err
 			}
 		}

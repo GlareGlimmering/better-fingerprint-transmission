@@ -16,6 +16,7 @@ case ${3:-stable} in
   v2-stable) old_version=v2.0.1 ;;
   bft-stable) old_version=v1.0.0 ;;
   bft-v1.0.3) old_version=v1.0.3 ;;
+  bft-v2.1.0) old_version=v2.1.0 ;;
   trc.1) old_version=v2.3.1-trc.1 ;;
   bft-trc) old_version=v1.0.1-trc.3 ;;
   *) echo "Unsupported recovery baseline: $3" >&2; exit 1 ;;
@@ -28,7 +29,7 @@ unit=better-hy2-recovery-test.service
 unitfile=/etc/systemd/system/$unit
 if [[ $2 == migration || $2 == trc ]]; then
   [[ ${GITHUB_ACTIONS:-} == true ]]
-  [[ ( $2 == migration && $old_version == v1.0.0 ) || ( $2 == trc && ( $old_version == v2.3.1-trc.1 || $old_version == v1.0.1-trc.3 || ${3:-} == bft-stable || ${3:-} == bft-v1.0.3 ) ) ]]
+  [[ ( $2 == migration && $old_version == v1.0.0 ) || ( $2 == trc && ( $old_version == v2.3.1-trc.1 || $old_version == v1.0.1-trc.3 || ${3:-} == bft-stable || ${3:-} == bft-v1.0.3 || ${3:-} == bft-v2.1.0 ) ) ]]
   live=/usr/local/h-ui
   unit=h-ui.service
   unitfile=/etc/systemd/system/$unit
@@ -193,12 +194,14 @@ with sqlite3.connect(db) as conn:
     conn.execute("UPDATE config SET value='93.184.216.34' WHERE key='SUBSCRIPTION_SERVER_ADDRESS_TEMPLATE'")
     conn.execute("INSERT INTO account(username, con_pass, quota, expire_time, outbound, upload, download) VALUES(?, ?, 1000000000, 253370736000000, 'DIRECT', 12345, 67890)",
                  ("smokeuser", "smokeuser.fixture-credential"))
+    if "upload_mbps" in {c[1] for c in conn.execute("PRAGMA table_info(account)")}:
+        conn.execute("UPDATE account SET upload_mbps=5,download_mbps=9 WHERE username='smokeuser'")
 PY
 systemctl start "$unit"
 check_panel
 check_proxy "$artifacts/old-kernel"
 if [[ $2 == trc ]]; then
-  if [[ ${3:-} == bft-v1.0.3 ]]; then
+  if [[ ${3:-} == bft-v1.0.3 || ${3:-} == bft-v2.1.0 ]]; then
     ln -s "$live/h-ui" /usr/local/bin/bft
   elif [[ ${3:-} == bft-* ]]; then
     ln -s "$live/h-ui" /usr/local/bin/hui

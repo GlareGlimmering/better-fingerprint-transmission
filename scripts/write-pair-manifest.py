@@ -25,6 +25,10 @@ if "udpRelayClientAddr" in pin or "udpRelayClientAddr" in info:
     if pin.get("udpRelayClientAddr") != 1 or pin.get("udpRelay") != 1:
         raise SystemExit("Invalid mapped UDP relay capability in the Core pin")
     metadata += ("udpRelayClientAddr",)
+if "udpRelayDNS" in pin or "udpRelayDNS" in info:
+    if pin.get("udpRelayDNS") != 1 or pin.get("udpRelayClientAddr") != 1:
+        raise SystemExit("Invalid DNS relay capability in the Core pin")
+    metadata += ("udpRelayDNS",)
 if any(info.get(key) != pin[key] for key in metadata + ("version", "commit")):
     raise SystemExit("BFT Core capabilities or source identity disagree with the pin")
 pair = {

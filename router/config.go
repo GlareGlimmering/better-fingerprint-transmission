@@ -21,6 +21,7 @@ func initConfigRouter(configApi *gin.RouterGroup) {
 		config.POST("/localExitRotateKey", controller.BeginRotateLocalExitKey)
 		config.POST("/localExitPeers", controller.BeginSaveLocalExitPeer)
 		config.DELETE("/localExitPeers", controller.BeginDeleteLocalExitPeer)
+		config.GET("/udpRelayDNS", controller.RelayDNSStatuses)
 		config.GET("/fixedUDPRelays", controller.ListFixedUDPRelays)
 		config.POST("/fixedUDPRelays", controller.BeginAddFixedUDPRelay)
 		config.PUT("/fixedUDPRelays", controller.BeginUpdateFixedUDPRelay)

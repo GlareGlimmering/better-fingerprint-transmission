@@ -292,6 +292,9 @@
             </el-button>
           </div>
           <div v-else class="form-tip">{{ $t("account.outboundTip") }}</div>
+          <el-button v-if="savedDNSBinding" link type="primary" :loading="downloadingLocal" @click="exportDNSProfile">
+            {{ $t("xray.dnsDownload") }}
+          </el-button>
           <div v-if="dataForm.id !== undefined && dataForm.outbound && routingStatus.unboundUsers.some(user => user !== dataForm.username)" class="form-tip">
             {{ $t("account.bindUnassignedHelp") }}
           </div>
@@ -477,6 +480,7 @@ import {
   saveAccountApi,
   deleteAccountApi,
   getAccountApi,
+  downloadLocalProfile,
   pageAccountApi,
   updateAccountApi,
   releaseKickAccountApi,
@@ -749,6 +753,32 @@ const savedRelayBinding = computed(() =>
     item.type === "udprelay" && item.name.toLowerCase() === drawerAccount.value?.outbound?.toLowerCase()
   )
 );
+const downloadingLocal = ref(false);
+const savedDNSBinding = computed(() => drawerAccount.value?.deleted === 0 &&
+  drawerAccount.value.outbound === state.dataForm.outbound &&
+  state.outboundOptions.some(o => o.source === "dns_relay" && o.name === state.dataForm.outbound));
+async function exportDNSProfile() {
+  const id = state.dataForm.id;
+  if (!id || !savedDNSBinding.value || downloadingLocal.value) return;
+  downloadingLocal.value = true;
+  try {
+    const { value } = await ElMessageBox.prompt(t("xray.dnsExportHelp"), t("xray.dnsDownload"), {
+      inputValue: "51871",
+      inputValidator: (port: string) => /^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535,
+      inputErrorMessage: t("xray.relayUDPPort") + " (1–65535)",
+    });
+    const { data } = await downloadLocalProfile(id, Number(value));
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    link.download = "bft-local-" + id + ".json";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") ElMessage.error(t("xray.dnsExportFailed"));
+  } finally {
+    downloadingLocal.value = false;
+  }
+}
 const unavailableBinding = computed(() => hasUnavailableBinding(state.outboundOptions, state.dataForm.outbound));
 
 const creationBindings = reactive(new Map<string, string>());

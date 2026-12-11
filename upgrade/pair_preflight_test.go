@@ -84,6 +84,18 @@ func TestPairManifestRequiresFixedUDPRelayForMappedEndpoints(t *testing.T) {
 	if err := p.validate(p.Panel.Version); err != nil {
 		t.Fatal(err)
 	}
+	dns := p
+	dns.UDPRelayDNS = 1
+	if err := dns.validate(dns.Panel.Version); err != nil {
+		t.Fatal(err)
+	}
+	for _, caps := range [][2]int{{0, 1}, {1, 2}, {1, -1}} {
+		bad := dns
+		bad.UDPRelayClientAddr, bad.UDPRelayDNS = caps[0], caps[1]
+		if bad.validate(bad.Panel.Version) == nil {
+			t.Fatalf("accepted mapped and DNS capabilities %v", caps)
+		}
+	}
 	for _, caps := range [][2]int{{0, 1}, {1, 2}, {1, -1}} {
 		bad := p
 		bad.UDPRelay, bad.UDPRelayClientAddr = caps[0], caps[1]
@@ -131,7 +143,11 @@ func TestPairPreflightCompiledArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.KernelAsset == bftCoreAsset {
-		p.UDPRelayClientAddr ^= 1
+		if p.UDPRelayDNS == 1 {
+			p.UDPRelayDNS = 0
+		} else {
+			p.UDPRelayClientAddr ^= 1
+		}
 		badManifest, err := json.Marshal(p)
 		if err != nil {
 			t.Fatal(err)

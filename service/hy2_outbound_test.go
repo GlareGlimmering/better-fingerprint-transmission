@@ -146,7 +146,7 @@ func TestHY2OutboundPairedCoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyHY2AdapterCore(binary); err != nil {
+	if err := verifyPairedCore(binary); err != nil {
 		t.Fatal(err)
 	}
 	node := hy2TestNode(t)

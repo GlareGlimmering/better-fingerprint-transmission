@@ -11,6 +11,7 @@ import (
 	"h-ui/model/bo"
 	"h-ui/model/entity"
 	"h-ui/service/localexit"
+	"h-ui/util"
 )
 
 type RelayClientProfile struct {
@@ -76,6 +77,13 @@ func buildRelayClientProfile(accountID int64, listenPort uint16, serverName, pee
 		return RelayClientProfile{}, configErr
 	}
 
+	for _, entry := range config.Outbounds {
+		if isUDPRelay(entry) && entry.Name != nil && strings.EqualFold(*entry.Name, AccountOutbound(account)) && entry.UDPRelay != nil && entry.UDPRelay.Host != "" {
+			if err := validateUDPRelayKernel(config, util.GetHysteria2BinPath()); err != nil {
+				return RelayClientProfile{}, err
+			}
+		}
+	}
 	profile, err := relayClientProfile(config, account, listenPort, serverName)
 	if err != nil {
 		return RelayClientProfile{}, err
@@ -169,6 +177,7 @@ func relayClientProfile(config bo.Hysteria2ServerConfig, account entity.Account,
 		output.Obfs = &relayClientObfs{Type: "salamander", Password: *config.Obfs.Salamander.Password}
 	}
 
+	// A domain or mapped Exit is never a Local destination.
 	target := relay.UDPRelay.Addr
 	if relay.UDPRelay.ClientAddr != "" {
 		target = relay.UDPRelay.ClientAddr

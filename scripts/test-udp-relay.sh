@@ -73,6 +73,32 @@ assert transport["type"] == "hysteria2" and transport["network"] == "udp" and tr
 assert transport["password"] == "relay-fixture.udp-test"
 assert transport["tls"] == {"enabled": True, "server_name": "relay.test", "insecure": False}
 print("Managed relay, account binding, and client profile confirmed through the authenticated panel API.")
+
+assert call(path, token=token)["dnsSupported"]
+def edit_target(address):
+    apply({"previousName": relay["name"], "name": relay["name"], "addr": address}, "PUT")
+    return call(path, token=token)["relays"][0]
+
+mapped = edit_target("exit.invalid:51824")
+assert mapped["clientAddr"] == "198.18.0.2:9000"
+assert edit_target("other.invalid:51825")["clientAddr"] == mapped["clientAddr"]
+profile = call("/account/exportRelayClientProfile", {
+    "accountId": account_id, "listenPort": 18503, "serverName": "relay.test",
+}, token, "POST")
+assert profile["inbounds"][0]["override_address"] == "198.18.0.2"
+assert profile["inbounds"][0]["override_port"] == 9000
+assert ".invalid" not in json.dumps(profile) and "51825" not in json.dumps(profile)
+for attempt in range(25):
+    status = call("/config/udpRelayDNS", token=token)
+    if status["available"] and status["relays"].get(relay["name"], {}).get("lastAttempt"):
+        break
+    time.sleep(0.5)
+else:
+    raise AssertionError("no authenticated DNS status")
+record = status["relays"][relay["name"]]
+assert record["state"] in ("blocked", "error") and not record.get("ip")
+assert edit_target(relay["addr"]) == relay
+print("DNS migration, stable Local target, restricted export, fail-closed DNS status and return to IPv4 passed.")
 PY
   check_panel
   check_proxy "$candidate_kernel"

@@ -29,7 +29,7 @@ func TestTRCPairUpgradeOnDisposableSystemd(t *testing.T) {
 		t.Fatal("expected absolute path to verified release fixtures")
 	}
 	kernelAsset := pairKernelAsset
-	if baseline := os.Getenv("HUI_TRC_BASELINE"); strings.HasPrefix(baseline, "v1.0.") {
+	if baseline := os.Getenv("HUI_TRC_BASELINE"); strings.HasPrefix(baseline, "v1.0.") || baseline == "v2.1.0" {
 		opts.CurrentVersion = baseline
 		opts.RequirePair = true
 		panel := filepath.Join(assets, BinaryAsset)

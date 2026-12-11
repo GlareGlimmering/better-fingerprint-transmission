@@ -290,7 +290,7 @@ export const defaultHysteria2ServerConfig: Hysteria2ServerConfig = {
 };
 
 export interface Hysteria2ServerConfigOutbound {
-  udpRelay?: { addr: string };
+  udpRelay?: { addr?: string; host?: string; port?: number; clientAddr?: string };
   name: string;
   type: string;
   socks5?: {

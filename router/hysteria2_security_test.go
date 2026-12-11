@@ -14,6 +14,7 @@ func TestHysteria2LifecycleRoutesRequireAuthentication(t *testing.T) {
 	engine := gin.New()
 	Router(engine, nil)
 	for _, path := range []string{
+		"/hui/account/exportRelayClientProfile",
 		"/hui/hysteria2/start",
 		"/hui/hysteria2/stop",
 		"/hui/hysteria2/restart",
@@ -31,7 +32,7 @@ func TestSensitiveAccountReadsRequireAuthentication(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
 	Router(engine, nil)
-	for _, path := range []string{"/hui/account/outboundOptions", "/hui/account/getConnectionPassword?id=1"} {
+	for _, path := range []string{"/hui/config/udpRelayDNS", "/hui/account/outboundOptions", "/hui/account/getConnectionPassword?id=1"} {
 		w := httptest.NewRecorder()
 		engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		if !strings.Contains(w.Body.String(), `"message":"unauthorized"`) {

@@ -37,10 +37,11 @@ func GetAccountOutboundOptions() (vo.AccountOutboundOptions, error) {
 		_ = conn.Close()
 		return true
 	})
-	if hasUDPRelay(config) && !kernelSupportsUDPRelay(util.GetHysteria2BinPath()) {
+	if hasUDPRelay(config) {
+		caps := readUDPRelayCapabilities(util.GetHysteria2BinPath())
 		for i := len(options.Options) - 1; i >= 0; i-- {
 			item := options.Options[i]
-			if item.Type == "udprelay" {
+			if item.Type == "udprelay" && (caps.UDPRelay != 1 || item.Source == "local_exit" && caps.UDPRelayClientAddr != 1 || item.Source == "dns_relay" && !caps.supportsDNS()) {
 				item.Reason = "kernel_incompatible"
 				options.Unavailable = append(options.Unavailable, item)
 				options.Options = append(options.Options[:i], options.Options[i+1:]...)
@@ -112,6 +113,8 @@ func accountOutboundOptions(active, draft bo.XraySettings, config bo.Hysteria2Se
 		item := vo.AccountOutboundOption{Name: name, Type: strings.ToLower(*rule.Type), Source: "native"}
 		if localExitOutboundMatches(rule, name) {
 			item.Source = "local_exit"
+		} else if isUDPRelay(rule) && rule.UDPRelay != nil && rule.UDPRelay.Host != "" {
+			item.Source = "dns_relay"
 		}
 		if known[key] {
 			item.Source = "managed"

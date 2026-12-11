@@ -257,6 +257,9 @@ func ValidateHysteria2OutboundConfig(config bo.Hysteria2ServerConfig) error {
 		}
 	}
 
+	if err := validateRelayTargets(config.Outbounds); err != nil {
+		return err
+	}
 	if len(config.UserOutbounds) == 0 {
 		return nil
 	}
@@ -409,6 +412,16 @@ func validateOutboundEntry(entry bo.ServerConfigOutboundEntry) error {
 	case "udprelay":
 		if entry.UDPRelay == nil || *entry.Type != "udpRelay" {
 			return fmt.Errorf("outbound %q requires type udpRelay and a fixed endpoint", name)
+		}
+		if relay := entry.UDPRelay; relay.Host != "" || relay.Port != 0 {
+			logical, err := netip.ParseAddrPort(relay.ClientAddr)
+			if relay.Addr != "" || !validRelayDomain(relay.Host) || relay.Port == 0 ||
+				err != nil || !mappedRelayTargets.Contains(logical.Addr()) || logical.Port() == 0 ||
+				logical.Addr() == localTargetIP || logical.Addr() == mappedRelayTargets.Addr() ||
+				logical.Addr() == mappedRelayLast {
+				return fmt.Errorf("outbound %q requires a DNS host, a UDP port and a dedicated logical IPv4 target without addr", name)
+			}
+			return nil
 		}
 		addr, err := netip.ParseAddrPort(entry.UDPRelay.Addr)
 		if err != nil || !addr.Addr().Is4() || addr.Port() == 0 || addr.Addr().IsUnspecified() || addr.Addr().IsMulticast() || addr.Addr() == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {

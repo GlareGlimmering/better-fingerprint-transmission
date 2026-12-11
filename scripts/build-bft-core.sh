@@ -49,8 +49,6 @@ for optional in ("udpRelayClientAddr", "udpRelayDNS"):
     if optional in pin:
         keys += (optional,)
 expected = {**{key: pin[key] for key in keys}, "product": "BFT Core", "os": "linux", "arch": "amd64"}
-if "udpRelayClientAddr" in pin:
-    expected["udpRelayClientAddr"] = pin["udpRelayClientAddr"]
 if actual != expected:
     raise SystemExit(f"core build identity mismatch: {actual!r}")
 ' "$pin"

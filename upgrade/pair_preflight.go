@@ -52,6 +52,7 @@ type releasePair struct {
 	UpstreamCommit     string       `json:"upstreamCommit,omitempty"`
 	ACMEDNSWorker      int          `json:"acmeDNSWorker,omitempty"`
 	UDPRelay           int          `json:"udpRelay,omitempty"`
+	UDPRelayDNS        int          `json:"udpRelayDNS,omitempty"`
 	UDPRelayClientAddr int          `json:"udpRelayClientAddr,omitempty"`
 }
 
@@ -64,11 +65,12 @@ func (p releasePair) kernelAssetName() string {
 
 func (p releasePair) validate(tag string) error {
 	compatible := p.KernelAsset == "" && pairKernelVersion.MatchString(p.Kernel.Version) &&
-		p.UpstreamTag == "" && p.UpstreamCommit == "" && p.ACMEDNSWorker == 0 && p.UDPRelay == 0 && p.UDPRelayClientAddr == 0
+		p.UpstreamTag == "" && p.UpstreamCommit == "" && p.ACMEDNSWorker == 0 && p.UDPRelay == 0 && p.UDPRelayClientAddr == 0 && p.UDPRelayDNS == 0
 	if p.KernelAsset == bftCoreAsset {
 		compatible = bftCoreVersion.MatchString(p.Kernel.Version) && bftCoreVersion.MatchString(p.UpstreamTag) &&
 			pairCommit.MatchString(p.UpstreamCommit) && p.ACMEDNSWorker == 1 && (p.UDPRelay == 0 || p.UDPRelay == 1) &&
-			(p.UDPRelayClientAddr == 0 || (p.UDPRelayClientAddr == 1 && p.UDPRelay == 1))
+			(p.UDPRelayClientAddr == 0 || (p.UDPRelayClientAddr == 1 && p.UDPRelay == 1)) &&
+			(p.UDPRelayDNS == 0 || (p.UDPRelayDNS == 1 && p.UDPRelayClientAddr == 1))
 	}
 	if !compatible || p.Panel.Version != tag ||
 		!pairCommit.MatchString(p.Panel.Commit) || !pairCommit.MatchString(p.Kernel.Commit) ||
@@ -151,6 +153,7 @@ func verifyReleasePairFiles(tag, panel, sums, manifest, kernel string, deps Depe
 		UpstreamCommit     string `json:"upstreamCommit"`
 		ACMEDNSWorker      int    `json:"acmeDNSWorker"`
 		UDPRelay           int    `json:"udpRelay"`
+		UDPRelayDNS        int    `json:"udpRelayDNS"`
 		UDPRelayClientAddr int    `json:"udpRelayClientAddr"`
 	}
 	if json.Unmarshal(output, &info) != nil || info.Version != pair.Kernel.Version || info.Commit != pair.Kernel.Commit ||
@@ -160,7 +163,7 @@ func verifyReleasePairFiles(tag, panel, sums, manifest, kernel string, deps Depe
 	}
 	if pair.KernelAsset == bftCoreAsset && (info.Product != "BFT Core" || info.UpstreamTag != pair.UpstreamTag ||
 		info.UpstreamCommit != pair.UpstreamCommit || info.ACMEDNSWorker != pair.ACMEDNSWorker || info.UDPRelay != pair.UDPRelay ||
-		info.UDPRelayClientAddr != pair.UDPRelayClientAddr) {
+		info.UDPRelayClientAddr != pair.UDPRelayClientAddr || info.UDPRelayDNS != pair.UDPRelayDNS) {
 		return "", errors.New("BFT Core provenance or capabilities do not match release manifest")
 	}
 	return pair.Kernel.SHA256, nil
