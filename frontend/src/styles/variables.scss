@@ -10,6 +10,10 @@
   --hui-control-height: 36px;
   --hui-header-height: 4rem;
   --hui-sidebar-rail: 64px;
+  --hui-content-width: 72rem;
+  --hui-page-block-start: 28px;
+  --hui-page-block-end: 36px;
+  --hui-workspace-gap: 20px;
   --hui-page-gutter: clamp(1rem, 4vw, 2.5rem);
   --hui-canvas: #f1f5f3;
   --hui-surface: #fff;
@@ -26,6 +30,15 @@
   --hui-accent-soft: color-mix(in srgb, var(--el-color-primary) 12%, var(--hui-surface));
   --hui-accent-ink: #125e51;
   --hui-font-sans: "Segoe UI", system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+}
+
+@media (width <= 767px) {
+  :root {
+    --hui-page-block-start: 18px;
+    --hui-page-block-end: 28px;
+    --hui-page-gutter: 12px;
+    --hui-workspace-gap: 14px;
+  }
 }
 
 $sideBarWidth: 226px;

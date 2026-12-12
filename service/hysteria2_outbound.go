@@ -27,6 +27,10 @@ func PrepareHysteria2OutboundConfig(config bo.Hysteria2ServerConfig) (bo.Hysteri
 	if err != nil {
 		return config, err
 	}
+	return prepareManagedOutbounds(config, accounts)
+}
+
+func prepareManagedOutbounds(config bo.Hysteria2ServerConfig, accounts []entity.Account) (bo.Hysteria2ServerConfig, error) {
 	settings, err := loadTransportOutboundNodes()
 	if err != nil {
 		return config, fmt.Errorf("load managed outbound nodes: %w", err)

@@ -1,7 +1,7 @@
 <template>
   <div class="hui-page hui-workspace log-page">
     <header class="hui-page-heading">
-      <h1>{{ $t("route.log") }}</h1>
+      <div><h1>{{ $t("route.log") }}</h1><p>{{ $t("xray.logsHint") }}</p></div>
     </header>
     <div class="usage-grid" v-loading="usageLoading">
         <div v-for="item in usageItems" :key="item.type" class="hui-surface usage-item">

@@ -2,8 +2,11 @@
   <el-card shadow="never" class="hui-panel">
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="hui-section-title">{{ $t("xray.relayTitle") }}</h2>
-        <el-button type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor()">
+        <div>
+          <h2 class="hui-section-title"><RouteIcon kind="relay" />{{ $t("xray.relayTitle") }}</h2>
+          <p class="hui-section-description">{{ $t("xray.relayHelp") }}</p>
+        </div>
+        <el-button type="primary" :disabled="!inventory?.supported || loading || saving" @click="openEditor()">
           {{ $t("xray.relayAdd") }}
         </el-button>
       </div>
@@ -13,12 +16,19 @@
     </el-alert>
     <el-alert v-else-if="inventory && !inventory.supported" type="info" :closable="false" :title="$t('xray.relayUnsupported')" />
     <el-alert v-if="!visible && saveError" type="error" :closable="false" :title="saveError" />
-    <el-table v-loading="loading" :data="inventory?.relays ?? []" class="hui-table">
-      <el-table-column prop="name" :label="$t('xray.name')" min-width="120" show-overflow-tooltip>
-        <template #default="{ row }"><el-button link type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor(row)"><RouteIcon kind="relay" />{{ row.name }}</el-button></template>
+    <p class="relay-field-note">{{ $t("xray.relayTunnelSource") }}</p>
+    <el-table v-loading="loading && !inventory" :data="inventory?.relays ?? []" class="hui-table" :empty-text="$t('xray.relayEmpty')">
+      <el-table-column prop="name" :label="$t('xray.name')" min-width="120">
+        <template #default="{ row }"><el-button link type="primary" :disabled="saving" @click="openEditor(row)"><RouteIcon kind="relay" />{{ row.name }}</el-button></template>
       </el-table-column>
-      <el-table-column prop="addr" :label="$t('hysteria.relayEndpoint')" min-width="160" show-overflow-tooltip />
-      <el-table-column v-if="hasDNS" :label="$t('xray.localExitTarget')" min-width="164">
+      <el-table-column label="BFT Exit IP:Port / Domain:Port" min-width="230">
+        <template #default="{ row }">
+          <button type="button" class="hui-edit-value" :disabled="saving" @click="openEditor(row)">
+            <code>{{ row.addr }}</code>
+          </button>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="hasDNS" :label="$t('xray.relayLocalTarget')" min-width="164">
         <template #default="{ row }">
           <el-button v-if="row.clientAddr" link type="primary" @click="copyTarget(row.clientAddr)">
             <code>{{ row.clientAddr }}</code>
@@ -46,10 +56,7 @@
       </el-table-column>
       <el-table-column :label="$t('common.operate')" min-width="136">
         <template #default="{ row }">
-          <el-button link type="primary" :disabled="!inventory?.supported || loading || saving || installLocked" @click="openEditor(row)">
-            {{ $t("common.update") }}
-          </el-button>
-          <el-button link type="danger" :disabled="loading || saving || installLocked" @click="removeRelay(row)">
+          <el-button link type="danger" :disabled="!inventory?.supported || loading || saving" @click="removeRelay(row)">
             {{ $t("common.delete") }}
           </el-button>
         </template>
@@ -60,29 +67,22 @@
   <el-dialog v-model="visible" :title="$t(previousName ? 'xray.editOutbound' : 'xray.relayAdd')"
     width="min(42rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body
     :close-on-click-modal="!saving" :close-on-press-escape="!saving" :show-close="!saving">
-    <el-form label-position="top" :disabled="saving || installLocked" @submit.prevent="save">
+    <el-form label-position="top" :disabled="saving || !inventory?.supported" @submit.prevent="save">
       <p class="hui-section-description mb-4">{{ $t("xray.relayHelp") }}</p>
       <el-form-item :label="$t('xray.name')" required>
         <el-input v-model="draft.name" maxlength="64" />
       </el-form-item>
-      <el-row :gutter="12">
-        <el-col :xs="24" :sm="15">
-          <el-form-item :label="$t('xray.relayIPv4')" required>
-            <el-input v-model="draft.host" placeholder="exit.example.com / 192.0.2.10" />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="9">
-          <el-form-item :label="$t('xray.relayUDPPort')" required>
-            <el-input-number v-model="draft.port" :controls="false" :min="1" :max="65535" :precision="0" class="relay-port" />
-          </el-form-item>
-        </el-col>
-      </el-row>
+      <el-form-item label="BFT Exit IP:Port / Domain:Port" required>
+        <el-input v-model="draft.endpoint" placeholder="exit.example.com:40465 / 192.0.2.10:51820" />
+      </el-form-item>
+      <el-alert v-if="!inventory?.supported" type="info" :closable="false" :title="$t('xray.relayUnsupported')" />
       <el-alert v-if="switchingTarget" type="warning" :closable="false" :title="$t('xray.dnsMigration')" />
-      <el-alert v-if="saveError" type="error" :closable="false" :title="saveError" />
+      <p class="hui-section-description">{{ $t("xray.relayTunnelSource") }}</p>
+      <el-alert v-if="saveError" role="alert" type="error" :closable="false" :title="saveError" />
     </el-form>
     <template #footer>
       <el-button :disabled="saving" @click="visible = false">{{ $t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" :disabled="saving || installLocked || !draft.name.trim() || !draft.host.trim() || !draft.port" @click="save">
+      <el-button type="primary" :loading="saving" :disabled="saving || !inventory?.supported || !draft.name.trim() || !draft.endpoint.trim()" @click="save">
         {{ $t("common.save") }}
       </el-button>
     </template>
@@ -90,7 +90,8 @@
 </template>
 
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from "element-plus";
+import { confirmDelete } from "@/utils/confirm-delete";
+import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import RouteIcon from "@/components/RouteIcon.vue";
 import { copyText } from "@/utils/clipboard";
@@ -108,7 +109,7 @@ import {
   type Hysteria2ApplyResult,
 } from "@/api/config";
 
-const props = defineProps<{ installLocked: boolean; active: boolean }>();
+const props = defineProps<{ active: boolean }>();
 const { t } = useI18n();
 const previousName = ref("");
 const inventory = ref<FixedUDPRelayInventory>();
@@ -117,13 +118,18 @@ const loadFailed = ref(false);
 const visible = ref(false);
 const saving = ref(false);
 const saveError = ref("");
-const draft = reactive({ name: "", host: "", port: undefined as number | undefined });
+const draft = reactive({ name: "", endpoint: "" });
 let pageClosed = false;
 
 const hasDNS = computed(() => inventory.value?.relays.some(r => r.clientAddr));
+const endpointParts = computed(() => /^([^:]+):([0-9]{1,5})$/.exec(draft.endpoint.trim()));
+const parsedEndpoint = computed(() => endpointParts.value
+  ? relayEndpoint(endpointParts.value[1], Number(endpointParts.value[2]))
+  : undefined);
+const isDomain = computed(() => !!endpointParts.value && isRelayDomain(endpointParts.value[1]));
 const switchingTarget = computed(() => {
   const original = inventory.value?.relays.find(r => r.name === previousName.value);
-  return !!original && !!original.clientAddr !== isRelayDomain(draft.host);
+  return !!original && !!parsedEndpoint.value && !!original.clientAddr !== isDomain.value;
 });
 const dns = ref<RelayDNSInventory>();
 const status = (name: string) => dns.value?.relays?.[name];
@@ -184,21 +190,20 @@ const load = async () => {
 
 const openEditor = (relay?: FixedUDPRelay) => {
   previousName.value = relay?.name ?? "";
-  const [host = "", port] = relay?.addr.split(":") ?? [];
-  Object.assign(draft, { name: relay?.name ?? "", host, port: port ? Number(port) : undefined });
+  Object.assign(draft, { name: relay?.name ?? "", endpoint: relay?.addr ?? "" });
   saveError.value = "";
   visible.value = true;
 };
 
 const save = async () => {
   const name = draft.name.trim();
-  if (props.installLocked || saving.value || !inventory.value?.supported || !name) return;
-  const addr = relayEndpoint(draft.host, draft.port);
+  if (saving.value || !inventory.value?.supported || !name) return;
+  const addr = parsedEndpoint.value;
   if (!addr) {
     saveError.value = t("xray.relayEndpointRequired");
     return;
   }
-  if (isRelayDomain(draft.host) && !inventory.value.dnsSupported) {
+  if (isDomain.value && !inventory.value.dnsSupported) {
     saveError.value = t("xray.dnsUnsupported");
     return;
   }
@@ -209,12 +214,8 @@ const save = async () => {
 };
 
 const removeRelay = async (relay: FixedUDPRelay) => {
-  try {
-    await ElMessageBox.confirm(t("xray.deleteConfirm", { name: relay.name }), t("common.confirm"), { type: "warning" });
-  } catch {
-    return;
-  }
-  if (pageClosed || props.installLocked || saving.value) return;
+  if (!await confirmDelete(t, t("common.delete"), relay.name)) return;
+  if (pageClosed || saving.value || !inventory.value?.supported) return;
   await applyRelayChange(() => deleteFixedUDPRelayApi(relay.name));
 };
 
@@ -250,7 +251,6 @@ onMounted(load);
 </script>
 
 <style scoped>
-.relay-port { width: 100%; }
 .dns-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; background: none; border: 0; cursor: pointer; color: inherit; padding: 4px 0; }
 .dns-detail { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-variant-numeric: tabular-nums; }
 </style>

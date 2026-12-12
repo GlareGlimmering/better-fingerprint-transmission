@@ -417,6 +417,5 @@ onBeforeUnmount(() => {
   .service-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .service-version { grid-column: 1 / -1; border-bottom: 1px solid var(--hui-border); }
   .service-version + .service-cell { border-inline-start: 0; }
-  .ranking-card :deep(.cell) { padding-inline: 7px; }
 }
 </style>

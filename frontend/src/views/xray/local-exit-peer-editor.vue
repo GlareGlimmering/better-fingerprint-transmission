@@ -7,7 +7,7 @@
     :close-on-click-modal="!saving" :close-on-press-escape="!saving" :show-close="!saving"
     @update:model-value="emit('update:visible', $event)"
   >
-    <el-form label-position="top" :disabled="saving" @submit.prevent="submit">
+    <el-form label-position="top" :disabled="saving || !!unavailableReason" @submit.prevent="submit">
       <el-form-item :label="$t('xray.peerDeviceName')">
         <el-input v-model="draft.name" maxlength="48" :placeholder="$t('xray.peerAutoName')" />
       </el-form-item>
@@ -22,11 +22,12 @@
         </el-input>
       </el-form-item>
       <LocalExitPeerSources v-model:sources="draft.sources" v-model:pending="pending" v-model:error="error" />
+      <el-alert v-if="unavailableReason" type="info" :closable="false" :title="unavailableReason" />
       <el-alert v-if="saveError" type="error" :closable="false" :title="saveError" />
     </el-form>
     <template #footer>
       <el-button :disabled="saving" @click="emit('update:visible', false)">{{ $t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" :disabled="saving || !draft.publicKey.trim()" @click="submit">
+      <el-button type="primary" :loading="saving" :disabled="saving || !!unavailableReason || !draft.publicKey.trim()" @click="submit">
         {{ $t("common.save") }}
       </el-button>
     </template>
@@ -43,7 +44,7 @@ import { preparePeerSources, type PeerSourceError } from "./local-exit-peer-sour
 
 type PeerDraft = { name: string; publicKey: string; sources: string[] };
 type SavedPeer = PeerDraft & { tunnelIPv4: string };
-const props = defineProps<{ visible: boolean; saving: boolean; saveError?: string; peer?: SavedPeer }>();
+const props = defineProps<{ visible: boolean; saving: boolean; saveError?: string; unavailableReason?: string; peer?: SavedPeer }>();
 const emit = defineEmits<{
   (event: "update:visible", visible: boolean): void;
   (event: "save", peer: PeerDraft): void;
@@ -70,7 +71,7 @@ async function copyTunnelIPv4() {
 
 function submit() {
   const publicKey = draft.publicKey.trim();
-  if (props.saving || !publicKey) return;
+  if (props.saving || props.unavailableReason || !publicKey) return;
   const result = preparePeerSources(draft.sources, pending.value);
   if ("error" in result) {
     error.value = result.error;

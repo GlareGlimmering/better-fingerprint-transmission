@@ -28,4 +28,10 @@ Select Let's Encrypt staging in the advanced editor for isolated certificate iss
 
 Use the editor's **Save** action to run validation and apply the configuration. Admin clients can read the managed configuration with `GET /config/getHysteria2Config`, submit it with `POST /config/applyHysteria2Config`, then poll `GET /config/applyHysteria2Config?id=<job-id>` under the configured API prefix (normally `/hui`). Subscription extras use `/config/listConfig` and `/config/updateConfigs`. See `frontend/src/views/hysteria/list/config-form.ts` and `frontend/src/api/config/index.ts` for the payloads. The normal TLS editor submits the original non-TLS fields. The panel builds the live YAML and owns HTTP auth, statistics secrets and user outbound bindings. Apply changes through the editor or its API so they survive regeneration and receive validation and rollback.
 
-**Outbound Nodes** has separate tabs for Standard routes, BFT Dedicated and Outbound runtime. Use Outbound runtime for Xray installation, version and service control. Shared CA is in Standard routes and opens the upload and server-path import dialog.
+**Outbound Nodes** has separate tabs for Standard routes, BFT Remote route, Local BFT Exit, and Outbound runtime. Use Outbound runtime for Xray installation, version and service control. Shared CA is in Standard routes and opens the upload and server-path import dialog.
+
+## Panel layout and tables
+
+- Use `hui-page` for routed content. It sets a centered 72rem maximum and shared desktop and mobile gutters. Add `hui-workspace` for vertically spaced sections. Nested regions should fit their parent and use `hui-surface` or `hui-panel` for a bordered surface.
+- Add `hui-table` to Element Plus tables. Use `hui-table--roomy` for rows with stacked content. Keep widths and visibility of individual columns on the page. Share row padding, header treatment, selection, contrast, and mobile cell gutters through the table styles.
+- Keep horizontal scrolling inside the table. Prefer a compact set of columns or stacked cards on narrow screens. Name edit and copy actions explicitly and keep them keyboard accessible.

@@ -75,11 +75,15 @@ assert transport["tls"] == {"enabled": True, "server_name": "relay.test", "insec
 print("Managed relay, account binding, and client profile confirmed through the authenticated panel API.")
 
 assert call(path, token=token)["dnsSupported"]
-def edit_target(address):
-    apply({"previousName": relay["name"], "name": relay["name"], "addr": address}, "PUT")
+def edit_target(address, new_name=None):
+    name = new_name or relay["name"]
+    apply({"previousName": relay["name"], "name": name, "addr": address}, "PUT")
+    relay["name"] = name
+    with sqlite3.connect(Path(live) / "data/h_ui.db") as db:
+        assert db.execute("SELECT outbound FROM account WHERE id = ?", (account_id,)).fetchone() == (name,)
     return call(path, token=token)["relays"][0]
 
-mapped = edit_target("exit.invalid:51824")
+mapped = edit_target("exit.invalid:51824", "FIXTURE_RENAMED")
 assert mapped["clientAddr"] == "198.18.0.2:9000"
 assert edit_target("other.invalid:51825")["clientAddr"] == mapped["clientAddr"]
 profile = call("/account/exportRelayClientProfile", {

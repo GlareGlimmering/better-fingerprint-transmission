@@ -167,7 +167,7 @@ const handleLogin = () => {
   padding: 72px 16px 36px;
   background: var(--hui-canvas);
   color: var(--hui-ink);
-  font-family: Inter, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--hui-font-sans);
 }
 
 .login-toolbar {

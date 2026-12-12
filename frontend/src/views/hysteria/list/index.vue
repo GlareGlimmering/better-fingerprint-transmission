@@ -5,7 +5,7 @@
     :element-loading-text="$t('hysteria.applyingConfig')"
   >
     <header class="hui-page-heading">
-      <h1>{{ $t("route.hysteriaList") }}</h1>
+      <div><h1>{{ $t("route.hysteriaList") }}</h1><p>{{ $t("xray.transportHint") }}</p></div>
       <div class="hui-actions">
         <el-button type="primary" :icon="Select" :loading="savingConfig" :disabled="!savedConfig || lifecycleLoading" @click="submitForm">
           {{ $t("common.save") }}
@@ -59,7 +59,7 @@
               style="width: 50%"
               clearable
             />
-            <el-upload
+            <el-upload drag
               style="height: 32px"
               ref="uploadCrtFile"
               action=""
@@ -91,7 +91,7 @@
               style="width: 50%"
               clearable
             />
-            <el-upload
+            <el-upload drag
               style="height: 32px"
               ref="uploadKeyFile"
               action=""

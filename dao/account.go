@@ -120,6 +120,24 @@ func updateAccountOutbounds(tx *gorm.DB, bindings map[int64]string) error {
 	return nil
 }
 
+// PersistRelayBindings commits the relay definition and all references together.
+func PersistRelayBindings(data []byte, bindings map[int64]string) error {
+	return sqliteDB.Transaction(func(tx *gorm.DB) error {
+		for id, name := range bindings {
+			result := tx.Model(&entity.Account{}).Where("id = ? AND role = ?", id, "user").Update("outbound", name)
+			if result.Error != nil || result.RowsAffected != 1 {
+				return errors.New("could not rename relay binding")
+			}
+		}
+		result := tx.Model(&entity.Config{}).Where("key = ?", constant.Hysteria2Config).
+			Updates(map[string]interface{}{"value": string(data), "update_time": time.Now().Format("2006-01-02 15:04:05")})
+		if result.Error != nil || result.RowsAffected != 1 {
+			return errors.New("could not persist relay configuration")
+		}
+		return nil
+	})
+}
+
 func UpdateAccountTraffic(username string, download int64, upload int64) error {
 	if upload != 0 || download != 0 {
 		updates := map[string]interface{}{}

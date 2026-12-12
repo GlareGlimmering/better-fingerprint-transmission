@@ -92,6 +92,10 @@ func prepareHysteria2ConfigYAML(hysteria2ServerConfig bo.Hysteria2ServerConfig) 
 	if err != nil {
 		return nil, err
 	}
+	return marshalManagedTransport(hysteria2ServerConfig)
+}
+
+func marshalManagedTransport(hysteria2ServerConfig bo.Hysteria2ServerConfig) ([]byte, error) {
 	if hysteria2ServerConfig.TrafficStats == nil {
 		return nil, errors.New("hysteria2 traffic stats config is required")
 	}

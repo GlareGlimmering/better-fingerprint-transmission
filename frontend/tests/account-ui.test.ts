@@ -41,7 +41,7 @@ test("account dialogs remain precise and adapt to narrow screens", () => {
 
 test("account row opens the editor and three accessible links stop row clicks", () => {
   assert.match(accountPage, /@row-click="handleUpdate"/);
-  assert.match(accountPage, /fixed="right"/);
+  assert.match(accountPage, /layout="prev, pager, next"/);
   for (const action of ["handleSubscribe", "handleNodeUrl", "handleQrCode"]) {
     assert.match(accountPage, new RegExp('@click\\.stop="'+action+'\\(row\\)"'));
   }

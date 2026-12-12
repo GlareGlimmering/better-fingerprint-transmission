@@ -97,10 +97,8 @@ func TestFixedUDPRelayEditAndDeleteRespectBindings(t *testing.T) {
 		t.Fatalf("bound relay endpoint edit failed: %v", err)
 	}
 	renamed := FixedUDPRelay{Name: "WG_NEW", Addr: updated.Addr}
-	for _, next := range []*FixedUDPRelay{nil, &renamed} {
-		if err := changeFixedUDPRelay(&config, "WG", next, accounts); err == nil {
-			t.Fatal("allowed a change that would break an account binding")
-		}
+	if err := changeFixedUDPRelay(&config, "WG", nil, accounts); err == nil {
+		t.Fatal("allowed deleting a bound relay")
 	}
 	if err := changeFixedUDPRelay(&config, "DIRECT", nil, nil); err == nil {
 		t.Fatal("deleted a non-relay outbound")
@@ -212,4 +210,27 @@ func TestChangeFixedUDPRelayOnFreshInstall(t *testing.T) {
 	if applied.UserOutbounds[username] != relay.Name || !hasUDPRelay(applied) || applied.TrafficStats == nil {
 		t.Fatal("initial transport configuration lost the account's fixed relay")
 	}
+	renamed := &FixedUDPRelay{Name: "NewExit", Addr: "192.0.2.40:40461"}
+	if err := ChangeFixedUDPRelay("wg", renamed); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		account, err := dao.GetAccount("username = ?", username)
+		if err != nil || AccountOutbound(account) != renamed.Name {
+			t.Fatal("lost renamed binding", err)
+		}
+		data, err := os.ReadFile(constant.Hysteria2ConfigPath)
+		if err != nil || yaml.Unmarshal(data, &applied) != nil || applied.UserOutbounds[username] != renamed.Name {
+			t.Fatal("wrong runtime mapping", err)
+		}
+	}
+	check()
+	if ChangeFixedUDPRelay(renamed.Name, nil) == nil {
+		t.Fatal("deleted renamed relay in use")
+	}
+	if ChangeFixedUDPRelay(renamed.Name, &FixedUDPRelay{Name: "DNS", Addr: "exit.example.test:40461"}) == nil {
+		t.Fatal("old kernel accepted DNS")
+	}
+	check()
 }

@@ -10,7 +10,7 @@ enabling the domain form. The Relay panel checks the matching Core before applyi
    standard published installation. Earlier updaters reject unfamiliar manifest
    fields. Private builds without published source checksums require a separate
    maintenance plan. Keep the matched pair and a complete recovery snapshot.
-2. In **Outbound Nodes → BFT Dedicated**, enter the Exit domain and external
+2. In **Outbound Nodes → BFT Remote route**, enter the Exit domain and external
    UDP port in the existing remote relay form. Keep the NAT mapping stable.
    Save, then bind a dedicated account. Unassigned entries remain in storage
    and have no live DNS status.

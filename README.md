@@ -18,7 +18,7 @@ BFT Relay supports standard routes for existing clients and fixed UDP relays for
 
 ## Install the latest stable release
 
-Use a dedicated Linux AMD64 host with systemd. BFT starts a separate release line and reuses legacy service and data paths for compatibility. On a fresh host, download and run the installer from the latest stable release.
+Use a dedicated Linux AMD64 host with systemd. BFT uses the existing service and data paths for in-place upgrades. On a fresh host, download and run the installer from the latest stable release.
 
 ```sh
 curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/latest/download/install.sh -o bft-install.sh &&
@@ -38,12 +38,48 @@ bft version
 
 BFT Relay v2.1.0 pairs with the same BFT Core v1.3.0 binary as v2.0.0 and v1.0.3. When the installed Core passes the digest check, the upgrade replaces the panel and restarts its service if it was running. Active sessions may reconnect. Keep the reported recovery snapshot.
 
+## Test the paired transport release
+
+Relay `v2.1.1-trc.3` pairs with BFT Core `v1.5.0-trc.1`. This release
+adds remote WireGuard relay targets specified by IPv4 or DNS name, plus peer
+management for a separately configured local BFT Exit service. The panel
+also updates account lists, route editing, and address copy controls.
+
+On a Linux AMD64 test host with systemd, use the target release installer
+to install the verified pair or upgrade a standard BFT installation:
+
+```sh
+curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v2.1.1-trc.3/install.sh -o bft-trc-install.sh &&
+sudo bash bft-trc-install.sh --version v2.1.1-trc.3 &&
+bft version
+```
+
+Keep the recovery snapshot. If the installed Core differs, the installer
+must verify the installed release pair before replacing both components.
+Active connections may reconnect during the change.
+
+- **Remote route.** In **Outbound Nodes → BFT Remote route**, enter the Exit
+  IPv4 or DDNS domain with its UDP port. Bind a dedicated account, then
+  copy the stable Local forwarding target. The remote Exit assigns the
+  WireGuard peer's tunnel address. A DNS address change needs no Local
+  reconfiguration. [DDNS behavior and recovery](docs/core-ddns-relay.md)
+- **Local BFT Exit.** The **Local BFT Exit** tab manages peers when the
+  independent Exit service is configured on Relay. Click **BFT Exit IP:Port**
+  to copy the Local forwarding target. The peer card shows the assigned
+  tunnel IPv4 and its device source addresses.
+
+Before stable promotion, verify a real WireGuard handshake and transfer on
+both remote and local routes. For a DDNS route, repeat the transfer after
+a controlled public address change with the same Local configuration.
+Verify that DNS failure stops the affected route while an independent route
+keeps working.
+
 ## Release channels
 
 | Channel | Example | Intended use |
 | --- | --- | --- |
 | Stable | `v2.1.0` | Default updates and repeatable experiments |
 | RC | `v2.0.1-rc.1` | Panel acceptance testing |
-| TRC | `v2.0.2-trc.3` | Explicit installation of paired transport candidates |
+| TRC | `v2.1.1-trc.3` | Explicit installation of paired transport candidates |
 
 Each release includes the panel, its paired transport runtime, an installer, a manifest, and SHA-256 checksums. See [BFT Core](docs/bft-core.md) for in-tree builds and the first upgrade to the renamed runtime asset. See [third-party notices](THIRD_PARTY_NOTICES.md) for component attribution and licensing.

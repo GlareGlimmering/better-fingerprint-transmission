@@ -1,7 +1,7 @@
 <template>
   <div class="hui-page hui-workspace panel-settings">
     <header class="hui-page-heading">
-      <h1>{{ $t("route.configList") }}</h1>
+      <div><h1>{{ $t("route.configList") }}</h1><p>{{ $t("xray.settingsHint") }}</p></div>
       <div class="hui-actions">
         <el-button @click="handleRestartServer">
           <template #icon><i-ep-refreshRight /></template>{{ $t("config.restartServer") }}
@@ -125,7 +125,7 @@
             style="width: 50%"
             clearable
           />
-          <el-upload
+          <el-upload drag
             style="height: 32px"
             ref="uploadCrtFile"
             action=""
@@ -156,7 +156,7 @@
             style="width: 50%"
             clearable
           />
-          <el-upload
+          <el-upload drag
             style="height: 32px"
             ref="uploadKeyFile"
             action=""

@@ -1,7 +1,10 @@
 <template>
-  <div class="hui-page hui-workspace outbound-nodes-page">
+  <div class="hui-page hui-workspace">
     <header class="hui-page-heading">
-      <h1>{{ $t("route.xrayOutbound") }}</h1>
+      <div>
+        <h1>{{ $t("route.xrayOutbound") }}</h1>
+        <p>{{ $t("xray.workspaceHint") }}</p>
+      </div>
     </header>
     <section v-if="installLocked || installResult" class="install-status hui-surface" aria-live="polite">
       <template v-if="installLocked">
@@ -15,9 +18,11 @@
       <el-tab-pane :label="$t('xray.standardRoutes')" name="standard" lazy>
         <StandardRoutes :install-locked="installLocked" :active="activeLane === 'standard'" @open-runtime="activeLane = 'runtime'" />
       </el-tab-pane>
-      <el-tab-pane :label="$t('xray.strictRoutes')" name="strict" lazy>
-        <FixedUDPRelays :install-locked="installLocked" :active="activeLane === 'strict'" />
-        <LocalExitPeers :install-locked="installLocked" />
+      <el-tab-pane :label="$t('xray.relayTitle')" name="strict" lazy>
+        <FixedUDPRelays :active="activeLane === 'strict'" />
+      </el-tab-pane>
+      <el-tab-pane :label="$t('xray.localExitTab')" name="local" lazy>
+        <LocalExitPeers />
       </el-tab-pane>
       <el-tab-pane :label="$t('xray.runtimeTab')" name="runtime" lazy>
         <OutboundRuntime :install-locked="installLocked" :install-failed="installResult?.state === 'failed'" @install="install" />
@@ -80,10 +85,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.outbound-nodes-page {
-  display: grid;
-  gap: 18px;
-}
 .install-status { padding: 12px 16px; }
 .install-status p { margin: 0 0 8px; }
 .route-tabs { min-width: 0; }

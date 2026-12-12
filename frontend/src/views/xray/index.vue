@@ -68,7 +68,7 @@
       <p class="field-help">{{ status.ca.valid ? status.ca.subject : status.ca.exists ? status.ca.error : $t("xray.trust.notSet") }}</p>
       <el-form label-position="top" :disabled="loading || installLocked">
         <el-form-item :label="$t('xray.uploadCA')">
-          <el-upload :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :disabled="loading || installLocked" :on-change="uploadCA">
+          <el-upload drag :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :disabled="loading || installLocked" :on-change="uploadCA">
             <el-button :disabled="loading || installLocked">{{ $t("xray.uploadCA") }}</el-button>
           </el-upload>
         </el-form-item>
@@ -116,7 +116,7 @@
             {{ status.ca.valid ? status.ca.subject : $t("xray.trust.notSet") }}
           </div>
           <div v-else class="custom-certificate">
-            <el-upload :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :on-change="selectNodeCA">
+            <el-upload drag :auto-upload="false" :show-file-list="false" accept=".crt,.pem,.cer" :on-change="selectNodeCA">
               <el-button>{{ $t("xray.uploadCA") }}</el-button>
             </el-upload>
             <span v-if="nodeCAFile" class="field-help">{{ nodeCAFile }}</span>
@@ -140,8 +140,9 @@
 </template>
 
 <script setup lang="ts">
+import { confirmDelete } from "@/utils/confirm-delete";
 import { useWindowSize } from "@vueuse/core";
-import { ElMessage, ElMessageBox, FormInstance, FormRules, UploadFile } from "element-plus";
+import { ElMessage, FormInstance, FormRules, UploadFile } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, importXrayCAApi, saveXrayDraftApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
 import type { XrayOutbound, XraySettings, XrayStatus, XrayTestResult } from "@/api/xray/types";
@@ -248,7 +249,7 @@ const saveEditor = async () => {
     editorError.value = status.lastApplyError || (error instanceof Error ? error.message : t("hysteria.configNotConfirmed"));
   }
 };
-const removeOutbound = async (outbound: XrayOutbound) => { await ElMessageBox.confirm(t("xray.deleteConfirm", { name: outbound.name }), t("common.confirm")); if (props.installLocked || loading.value) return; const index = settings.outbounds.findIndex(item => item.id === outbound.id); if (index < 0) return; const before = settings.outbounds.map(item => ({ ...item })); settings.outbounds.splice(index, 1); dirty.value = true; try { await saveAndApply(); } catch (error) { try { await saveXrayDraftApi({ ...settings, outbounds: before }); await load(); } catch { await load(); } throw error; } };
+const removeOutbound = async (outbound: XrayOutbound) => { if (!await confirmDelete(t, t("common.delete"), outbound.name)) return; if (props.installLocked || loading.value) return; const index = settings.outbounds.findIndex(item => item.id === outbound.id); if (index < 0) return; const before = settings.outbounds.map(item => ({ ...item })); settings.outbounds.splice(index, 1); dirty.value = true; try { await saveAndApply(); } catch (error) { try { await saveXrayDraftApi({ ...settings, outbounds: before }); await load(); } catch { await load(); } ElMessage.error(error instanceof Error ? error.message : t("hysteria.configNotConfirmed")); } };
 const saveAndApply = async () => { loading.value = true; try { await saveXrayDraftApi(settings); await applyXrayApi(); dirty.value = false; ElMessage.success(t("xray.applied")); await load(); } catch (error) { dirty.value = true; await refreshStatus(); throw error; } finally { loading.value = false; } };
 const testOutbound = async (outbound: XrayOutbound) => {
   if (props.installLocked || loading.value) return;

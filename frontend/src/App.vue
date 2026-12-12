@@ -8,9 +8,11 @@ const settingsStore = useSettingsStore();
 watchEffect(() => {
   document.documentElement.style.setProperty(
     "--el-color-primary",
-    settingsStore.themeColor
+    settingsStore.isDark && settingsStore.themeColor.toLowerCase() === "#125e51"
+      ? "#a0deca" : settingsStore.themeColor
   );
   document.body.setAttribute("layout", settingsStore.layout);
+  document.documentElement.lang = appStore.language;
 });
 </script>
 

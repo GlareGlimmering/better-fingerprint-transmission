@@ -1,7 +1,7 @@
 <template>
-  <div class="hui-page accounts-page">
+  <div class="hui-page hui-workspace accounts-page">
     <header class="hui-page-heading">
-      <h1>{{ $t("route.accountList") }}</h1>
+      <div><h1>{{ $t("route.accountList") }}</h1><p>{{ $t("xray.accountsHint") }}</p></div>
       <el-button type="primary" :icon="Plus" @click="handleAdd">{{ $t("common.add") }}</el-button>
     </header>
 
@@ -15,41 +15,29 @@
           {{ $t("account.bindUnassigned") }}
         </el-button>
       </div>
-      <el-table v-loading="loading" :data="records" class="hui-table account-table" @row-click="handleUpdate">
+      <el-table v-loading="loading" :data="records" class="hui-table hui-table--roomy account-table" @row-click="handleUpdate">
         <el-table-column
           key="username"
           :label="$t('account.username')"
           align="left"
           prop="username"
           :min-width="isMobile ? 164 : 160"
-          fixed="left"
         >
           <template #default="{ row }">
             <div class="account-identity">
               <span class="account-avatar" aria-hidden="true">{{ row.username?.slice(0, 1).toUpperCase() }}</span>
               <div class="account-identity-details">
                 <button type="button" class="account-name" :title="row.username" @click.stop="handleUpdate(row)">{{ row.username }}</button>
+                <span class="hui-status" :class="{ 'is-live': row.deleted === 0 && row.online }">
+                  {{ $t(row.deleted !== 0 ? "common.disable" : row.online ? "account.online" : "account.offline") }}
+                </span>
                 <small v-if="isMobile" class="account-summary">
-                  {{ row.deleted !== 0 ? $t("common.disable") : (row.online ? $t("account.online") : $t("account.offline")) }}
-                  · <RouteIcon :kind="outboundIcon(row.outbound)" />
+                  <RouteIcon :kind="outboundIcon(row.outbound)" />
                   {{ row.outbound || $t("account.unbound") }}
                   · {{ formatTrafficG(row.upload + row.download) }}
                 </small>
               </div>
             </div>
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="!isMobile"
-          key="status"
-          :label="$t('account.onlineStatus')"
-          align="center"
-          width="100"
-        >
-          <template #default="scope">
-            <span class="hui-status" :class="{ 'is-live': scope.row.deleted === 0 && scope.row.online }">
-              {{ $t(scope.row.deleted !== 0 ? "common.disable" : (scope.row.online ? "account.online" : "account.offline")) }}
-            </span>
           </template>
         </el-table-column>
         <el-table-column
@@ -66,11 +54,6 @@
               <RouteIcon :kind="outboundIcon(scope.row.outbound)" />
               {{ scope.row.outbound || $t("account.unbound") }}
             </span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="!isMobile" :label="$t('account.bandwidth')" min-width="120">
-          <template #default="{ row }">
-            <span v-if="row.role !== 'admin'">↑ {{ row.uploadMbps || "∞" }} · ↓ {{ row.downloadMbps || "∞" }} Mbps</span>
           </template>
         </el-table-column>
         <el-table-column v-if="!isMobile" key="traffic" :label="$t('account.trafficUsed')" align="center" min-width="130">
@@ -102,7 +85,7 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column align="right" width="124" fixed="right">
+        <el-table-column align="right" :width="isMobile ? 142 : 124">
           <template #default="{ row }">
             <div class="account-links">
               <el-tooltip :content="$t('common.subscribe')">
@@ -121,10 +104,10 @@
         </el-table-column>
       </el-table>
 
-      <div v-if="total > 0" class="accounts-pagination">
+      <div v-if="total > queryParams.pageSize" class="accounts-pagination">
         <pagination
           :total="total"
-          :layout="isMobile ? 'prev, pager, next' : undefined"
+          layout="prev, pager, next"
           v-model:page="queryParams.pageNum"
           v-model:limit="queryParams.pageSize"
           @pagination="handleQuery"
@@ -471,6 +454,7 @@ export default {
 </script>
 
 <script setup lang="ts">
+import { confirmDelete } from "@/utils/confirm-delete";
 import {
   AccountPageDto,
   AccountVo,
@@ -1039,33 +1023,28 @@ const submitKickForm = () => {
 /**
  * 删除
  */
-const handleDelete = (row: { [key: string]: any }) => {
+let deletingAccount = false;
+const handleDelete = async (row: { id?: number; username?: string }) => {
+  if (!row.id || deletingAccount) return;
   const id = row.id;
-  const username = row.username;
-  ElMessageBox.confirm(
-    "Are you sure to delete the data item with the username「" +
-      username +
-      "」?",
-    "Warning",
-    {
-      confirmButtonText: t("common.confirm"),
-      cancelButtonText: t("common.cancel"),
-      type: "warning",
+  deletingAccount = true;
+  try {
+    if (!await confirmDelete(t, t("common.delete"), row.username ?? "")) return;
+    const { data } = await deleteAccountApi({ id });
+    if (data.outboundChanged && !data.runtimeApplied) {
+      ElMessage.warning(t("account.outboundSavedHy2Stopped"));
+    } else {
+      ElMessage.success(t("common.success"));
     }
-  )
-    .then(() => {
-      deleteAccountApi({ id: id }).then(({ data }) => {
-        if (data.outboundChanged && !data.runtimeApplied) {
-          ElMessage.warning(t("account.outboundSavedHy2Stopped"));
-        } else {
-          ElMessage.success(t("common.success"));
-        }
-        handleQuery();
-        loadRoutingStatus();
-        if (state.dataForm.id === id) closeDialog();
-      });
-    })
-    .catch(() => ElMessage.info(t("common.cancel")));
+    if (state.records.length === 1 && state.queryParams.pageNum > 1) state.queryParams.pageNum--;
+    handleQuery();
+    loadRoutingStatus();
+    if (state.dataForm.id === id) closeDialog();
+  } catch {
+    // The request layer displays the failure.
+  } finally {
+    deletingAccount = false;
+  }
 };
 
 /**
@@ -1212,7 +1191,7 @@ onMounted(() => {
   gap: 18px;
 }
 
-.accounts-panel { min-width: 0; overflow: hidden; }
+.accounts-panel { overflow: hidden; }
 
 .routing-strip {
   display: flex;
@@ -1347,7 +1326,13 @@ onMounted(() => {
 .qr-code-image { width: min(300px, 100%); height: auto; aspect-ratio: 1; }
 :deep(.account-table .el-table__row) { cursor: pointer; }
 
-.accounts-pagination { padding: 10px 14px; }
+.accounts-pagination { display: flex; justify-content: center; border-top: 1px solid var(--hui-border); }
+.account-identity-details .hui-status { display: flex; margin-top: 4px; }
+@media (width < 768px) {
+  .account-links { gap: 0; }
+  .account-links .el-button { width: 44px; }
+  .account-summary { white-space: normal; overflow-wrap: anywhere; }
+}
 .accounts-pagination :deep(.el-pagination) { flex-wrap: wrap; row-gap: 6px; }
 
 .account-editor-form {

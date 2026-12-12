@@ -13,48 +13,60 @@
     <el-alert v-else-if="inventory && !inventory.ready" type="info" :closable="false"
       :title="inventory.reason || $t('xray.localExitUnavailable')" />
     <el-alert v-if="!visible && error" type="error" :closable="false" :title="error" />
-    <el-descriptions v-if="inventory?.keySet" :column="1" class="local-exit-config">
-      <el-descriptions-item :label="$t('xray.localExitIPv4')">
-        <el-button v-if="targetIPv4" text @click="copyValue(targetIPv4)"><code>{{ targetIPv4 }}</code></el-button>
-      </el-descriptions-item>
-      <el-descriptions-item :label="$t('xray.localExitUDPPort')">
-        <el-button v-if="targetPort" text @click="copyValue(targetPort)"><code>{{ targetPort }}</code></el-button>
-      </el-descriptions-item>
-      <el-descriptions-item :label="$t('xray.localExitPublicKey')">
-        <div class="key-actions">
-          <el-input type="password" model-value="••••••••••••••••" readonly
-            :aria-label="$t('xray.localExitPublicKey')" />
-          <el-button :loading="copying" :disabled="saving || loading" @click="copyKey">{{ $t("xray.localExitCopyKey") }}</el-button>
-          <el-button :disabled="!canEdit || copying" @click="rotateKey">{{ $t("xray.localExitRotateKey") }}</el-button>
+    <div class="local-exit-body">
+      <dl v-if="inventory?.keySet" class="exit-connection">
+        <div>
+          <dt>BFT Exit IP:Port</dt>
+          <dd>
+            <button v-if="inventory.target" type="button" class="hui-edit-value"
+              :aria-label="$t('common.copy') + ' ' + inventory.target" @click="copyValue(inventory.target)">
+              <code>{{ inventory.target }}</code>
+            </button>
+            <span v-else>—</span>
+          </dd>
         </div>
-      </el-descriptions-item>
-    </el-descriptions>
-    <el-table v-loading="loading" :data="inventory?.peers ?? []" class="hui-table">
-      <el-table-column prop="name" :label="$t('xray.peerDeviceName')" min-width="140" show-overflow-tooltip>
-        <template #default="{ row }"><RouteIcon kind="relay-local" />{{ row.name }}</template>
-      </el-table-column>
-      <el-table-column :label="$t('xray.peerTunnelAddress')" min-width="155">
-        <template #default="{ row }">
-          <el-button text :aria-label="$t('common.copy') + ' ' + row.tunnelIPv4" @click="copyValue(row.tunnelIPv4)">
-            <code>{{ row.tunnelIPv4 }}</code>
-          </el-button>
-        </template>
-      </el-table-column>
-      <el-table-column :label="$t('xray.peerSources')" min-width="160" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.sources.join(", ") }}</template>
-      </el-table-column>
-      <el-table-column :label="$t('common.operate')" min-width="135">
-        <template #default="{ row }">
-          <el-button link type="primary" :disabled="!canEdit" @click="open(row)">{{ $t("common.update") }}</el-button>
-          <el-button link type="danger" :disabled="!canEdit" @click="remove(row)">{{ $t("common.delete") }}</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+        <div class="exit-key">
+          <dt>{{ $t("xray.localExitPublicKey") }}</dt>
+          <dd class="key-actions">
+            <span class="key-mask" aria-hidden="true">••••••••••••••••</span>
+            <el-button :loading="copying" :disabled="saving || loading" @click="copyKey">{{ $t("xray.localExitCopyKey") }}</el-button>
+            <el-button :disabled="!canEdit || copying" @click="rotateKey">{{ $t("xray.localExitRotateKey") }}</el-button>
+          </dd>
+        </div>
+      </dl>
+      <ul v-loading="loading && !inventory" class="peer-list">
+        <li v-for="peer in inventory?.peers ?? []" :key="peer.id" class="peer-entry">
+          <header>
+            <button type="button" class="hui-edit-value" :disabled="saving" @click="open(peer)">
+              <RouteIcon kind="relay-local" /> {{ peer.name }}
+            </button>
+            <el-button link type="danger" :disabled="!canEdit" @click="remove(peer)">{{ $t("common.delete") }}</el-button>
+          </header>
+          <dl>
+            <div>
+              <dt>{{ $t("xray.peerTunnelAddress") }}</dt>
+              <dd><button type="button" class="hui-edit-value" :aria-label="$t('common.copy') + ' ' + peer.tunnelIPv4" @click="copyValue(peer.tunnelIPv4)"><code>{{ peer.tunnelIPv4 }}</code></button></dd>
+            </div>
+            <div>
+              <dt>{{ $t("xray.peerSources") }}</dt>
+              <dd>
+                <button type="button" class="source-blocks hui-edit-value" :disabled="saving" @click="open(peer)">
+                  <code v-for="source in (peer.sources ?? [])" :key="source">{{ source }}</code>
+                  <span v-if="!peer.sources?.length">—</span>
+                </button>
+              </dd>
+            </div>
+          </dl>
+        </li>
+      </ul>
+    </div>
   </el-card>
-  <LocalExitPeerEditor v-model:visible="visible" :peer="editing" :saving="saving" :save-error="error" @save="save" />
+  <LocalExitPeerEditor v-model:visible="visible" :peer="editing" :saving="saving" :save-error="error"
+    :unavailable-reason="inventory?.ready ? '' : inventory?.reason || $t('xray.localExitUnavailable')" @save="save" />
 </template>
 
 <script setup lang="ts">
+import { confirmDelete } from "@/utils/confirm-delete";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -66,7 +78,6 @@ import RouteIcon from "@/components/RouteIcon.vue";
 import { copyText } from "@/utils/clipboard";
 import LocalExitPeerEditor from "./local-exit-peer-editor.vue";
 
-const props = defineProps<{ installLocked: boolean }>();
 const { t } = useI18n();
 const inventory = ref<LocalExitInventory>();
 const loading = ref(false);
@@ -76,9 +87,7 @@ const visible = ref(false);
 const error = ref("");
 const editing = ref<LocalExitPeer>();
 const copying = ref(false);
-const targetIPv4 = computed(() => inventory.value?.target?.split(":")[0] ?? "");
-const targetPort = computed(() => inventory.value?.target?.split(":")[1] ?? "");
-const canEdit = computed(() => inventory.value?.ready && !props.installLocked && !loading.value && !saving.value);
+const canEdit = computed(() => inventory.value?.ready && !loading.value && !saving.value);
 let pageClosed = false;
 onBeforeUnmount(() => { pageClosed = true; });
 onMounted(load);
@@ -96,7 +105,7 @@ async function load() {
   }
 }
 function open(peer?: LocalExitPeer) {
-  if (!canEdit.value) return;
+  if (saving.value || (!peer && !canEdit.value)) return;
   editing.value = peer;
   error.value = "";
   visible.value = true;
@@ -106,11 +115,7 @@ function save(draft: LocalExitPeerDraft) {
   return change(() => saveLocalExitPeerApi(draft, id));
 }
 async function remove(peer: LocalExitPeer) {
-  try {
-    await ElMessageBox.confirm(t("xray.deleteConfirm", { name: peer.name }), t("common.confirm"), { type: "warning" });
-  } catch {
-    return;
-  }
+  if (!await confirmDelete(t, t("common.delete"), peer.name)) return;
   await change(() => deleteLocalExitPeerApi(peer.id));
 }
 async function copyValue(value: string) {
@@ -161,10 +166,17 @@ async function change(request: () => Promise<{ data: Hysteria2ApplyResult }>) {
 }
 </script>
 <style scoped>
-.local-exit { margin-top: 1rem; }
-.local-exit-config { margin-block: 1rem; overflow-wrap: anywhere; }
-.local-exit-config code { font-variant-numeric: tabular-nums; }
-.key-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.key-actions .el-input { width: 12rem; max-width: 100%; }
-.key-actions .el-button + .el-button { margin-inline-start: 0; }
+.exit-connection { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; margin: 0 0 16px; background: var(--hui-canvas); border-radius: var(--hui-radius-md); }
+.exit-key { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--hui-border); }
+.key-actions, .source-blocks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.key-mask { color: var(--hui-muted); letter-spacing: .13em; padding-inline: 8px; user-select: none; }
+.key-actions .el-button + .el-button { margin: 0; }
+dt { font-size: .82rem; color: var(--hui-muted); }
+dd { margin: 4px 0 0; }
+.peer-list { display: grid; gap: 12px; padding: 0; margin: 0; list-style: none; }
+.peer-entry { border: 1px solid var(--hui-border); border-radius: var(--hui-radius-md); padding: 12px 16px; }
+.peer-entry header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.peer-entry dl { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr); gap: 16px; margin: 8px 0 0; }
+.source-blocks code { padding: 4px 8px; border-radius: var(--hui-radius-sm); background: var(--hui-hover); }
+@media (width < 600px) { .peer-entry dl { grid-template-columns: 1fr; } }
 </style>

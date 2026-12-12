@@ -1,7 +1,7 @@
 <template>
   <div class="hui-page hui-workspace subscription-page">
     <header class="hui-page-heading">
-      <h1>{{ $t("route.subscriptionSettings") }}</h1>
+      <div><h1>{{ $t("route.subscriptionSettings") }}</h1><p>{{ $t("xray.subscriptionHint") }}</p></div>
     </header>
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="subscription-layout">
       <el-card shadow="never" class="hui-panel template-editor">

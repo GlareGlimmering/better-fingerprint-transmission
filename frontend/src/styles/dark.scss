@@ -1,11 +1,20 @@
 html.dark {
-  --hui-canvas: #111722;
-  --hui-surface: #171f2c;
-  --hui-input: #1c2632;
-  --hui-focus: #8be0c7;
-  --hui-border: #2c384b;
-  --hui-ink: #edf2fa;
-  --hui-muted: #a9b6ca;
-  --hui-hover: #222e40;
-  --hui-accent-ink: #c6e1ff;
+  --hui-canvas: #161f1e;
+  --hui-surface: #222e2d;
+  --hui-input: #182422;
+  --hui-focus: #81d8bf;
+  --hui-border: #3b4c48;
+  --hui-ink: #e2ede8;
+  --hui-muted: #adbfba;
+  --hui-header: #173c36;
+  --hui-header-hover: #255048;
+  --hui-hover: #293c37;
+  --hui-accent-ink: #a0deca;
+  --hui-primary-text: #123129;
+  --hui-ok-ink: #b6efd6;
+  --hui-ok-bg: #24453a;
+  --hui-warn-ink: #ffe0ad;
+  --hui-warn-bg: #483a28;
+  --hui-error-ink: #ffd0cb;
+  --hui-error-bg: #512f31;
 }

@@ -119,7 +119,7 @@ func ChangeFixedUDPRelay(previous string, next *FixedUDPRelay) error {
 			return err
 		}
 		var accounts []entity.Account
-		if previous != "" && (next == nil || !strings.EqualFold(previous, strings.TrimSpace(next.Name))) {
+		if previous != "" && (next == nil || previous != strings.TrimSpace(next.Name)) {
 			accounts, err = dao.ListAccount("role = ?", "user")
 			if err != nil {
 				return err
@@ -128,8 +128,45 @@ func ChangeFixedUDPRelay(previous string, next *FixedUDPRelay) error {
 		if err := changeFixedUDPRelay(&config, previous, next, accounts); err != nil {
 			return err
 		}
+		if next != nil && previous != "" && OutboundInUse(previous, accounts) {
+			return saveBoundRelay(config, accounts, previous, strings.TrimSpace(next.Name))
+		}
 		return saveHysteria2OutboundChange(config)
 	})
+}
+
+// The caller holds both lifecycle and configuration locks. Validate using
+// prospective bindings before writing anything or stopping the old process.
+func saveBoundRelay(config bo.Hysteria2ServerConfig, accounts []entity.Account, previous, name string) error {
+	before, after := map[int64]string{}, map[int64]string{}
+	var active []entity.Account
+	for _, a := range accounts {
+		if strings.EqualFold(strings.TrimSpace(AccountOutbound(a)), previous) {
+			before[*a.Id], after[*a.Id] = *a.Outbound, name
+			a.Outbound = &name
+		}
+		if a.Deleted != nil && *a.Deleted == 0 {
+			active = append(active, a)
+		}
+	}
+	config, err := prepareManagedOutbounds(config, active)
+	if err != nil {
+		return err
+	}
+	if (config.Listen == nil || strings.TrimSpace(*config.Listen) == "") && !Hysteria2IsRunning() {
+		return saveTransportDraft(config, func(data []byte) error {
+			return dao.PersistRelayBindings(data, after)
+		})
+	}
+	ops := defaultHysteria2ConfigApplyOps()
+	ops.prepare = marshalManagedTransport
+	// The apply path writes the candidate once, then the snapshot on rollback.
+	ops.writeDB = func(data []byte) error {
+		err := dao.PersistRelayBindings(data, after)
+		after = before
+		return err
+	}
+	return applyHysteria2Config(config, ops)
 }
 
 func changeFixedUDPRelay(config *bo.Hysteria2ServerConfig, previous string, next *FixedUDPRelay, accounts []entity.Account) error {
@@ -144,7 +181,7 @@ func changeFixedUDPRelay(config *bo.Hysteria2ServerConfig, previous string, next
 		if old := config.Outbounds[index].UDPRelay; old != nil && old.Host == "" && old.ClientAddr != "" {
 			return errors.New("a local Exit mapping must be changed through its peer manager")
 		}
-		if (next == nil || !strings.EqualFold(previous, strings.TrimSpace(next.Name))) && OutboundInUse(previous, accounts) {
+		if next == nil && OutboundInUse(previous, accounts) {
 			return fmt.Errorf("UDP relay %q is still assigned to an account", previous)
 		}
 	}

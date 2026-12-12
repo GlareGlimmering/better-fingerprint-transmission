@@ -58,6 +58,10 @@ func saveHysteria2OutboundChange(config bo.Hysteria2ServerConfig) error {
 	if err != nil {
 		return err
 	}
+	return saveTransportDraft(config, persistHysteria2ConfigYAML)
+}
+
+func saveTransportDraft(config bo.Hysteria2ServerConfig, persist func([]byte) error) error {
 	if err := EnsureHysteria2UserRoutingCompatible(config); err != nil {
 		return err
 	}
@@ -68,7 +72,7 @@ func saveHysteria2OutboundChange(config bo.Hysteria2ServerConfig) error {
 	if err != nil {
 		return err
 	}
-	return persistHysteria2ConfigYAML(data)
+	return persist(data)
 }
 
 func defaultHysteria2ConfigApplyOps() hysteria2ConfigApplyOps {

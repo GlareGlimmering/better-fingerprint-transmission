@@ -26,16 +26,17 @@ test("saving includes a pending address or reports why it cannot be included", (
   assert.deepEqual(preparePeerSources([], "not an address"), { error: "peerSourceInvalid" });
 });
 
-test("local Exit keeps the key masked and offers separate click-to-copy targets", () => {
+test("local Exit keeps the key masked and copies the complete endpoint", () => {
   const card = readFileSync(new URL("../src/views/xray/local-exit-peers.vue", import.meta.url), "utf8");
   const editor = readFileSync(new URL("../src/views/xray/local-exit-peer-editor.vue", import.meta.url), "utf8");
-  assert.match(card, /@click="copyValue\(targetIPv4\)"/);
-  assert.match(card, /@click="copyValue\(targetPort\)"/);
-  assert.match(card, /type="password"[\s\S]*?readonly/);
+  assert.match(card, /@click="copyValue\(inventory\.target\)"/);
+  assert.doesNotMatch(card, /targetIPv4|targetPort|installLocked/);
+  assert.match(card, /<span class="key-mask" aria-hidden="true">/);
+  assert.match(card, /class="source-blocks hui-edit-value" :disabled="saving" @click="open\(peer\)"/);
   assert.match(card, /await copyLocalExitPublicKeyApi\(\)/);
   assert.match(card, /await ElMessageBox\.confirm\(t\("xray\.localExitRotateConfirm"\)/);
   assert.doesNotMatch(card, /inventory\.publicKey/);
-  assert.match(card, /@click="copyValue\(row\.tunnelIPv4\)"/);
+  assert.match(card, /@click="copyValue\(peer\.tunnelIPv4\)"/);
   assert.match(editor, /:model-value="peer\.tunnelIPv4" readonly/);
   assert.match(editor, /const address = props\.peer\?\.tunnelIPv4;[\s\S]*?copyText\(address\)/);
 });
