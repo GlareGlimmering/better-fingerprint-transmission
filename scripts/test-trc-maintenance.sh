@@ -78,7 +78,7 @@ SH
   cmp "$unitfile" "$root/old-unit"
   [[ $(systemctl is-enabled "$unit") == "$boot_state" ]]
   [[ $(trc_fixture_account) == "$fixture_account" ]]
-  if [[ $old_version == v1.0.3 ]]; then
+  if [[ $old_version == v1.0.3 || $old_version == v2.1.0 ]]; then
     [[ $(bft version) == "BFT version $old_version" ]]
     [[ ! -e /usr/local/bin/hui && ! -L /usr/local/bin/hui ]]
   elif [[ $old_product == BFT ]]; then
