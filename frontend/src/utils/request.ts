@@ -1,6 +1,8 @@
 import axios, { InternalAxiosRequestConfig, AxiosResponse } from "axios";
 import { useAccountStoreHook } from "@/store/modules/account";
 
+export class ApiRejection extends Error {}
+
 const dynamicBase = (window as any).__dynamic_base__ || "";
 // 创建 axios 实例
 const service = axios.create({
@@ -36,7 +38,7 @@ service.interceptors.response.use(
     }
 
     ElMessage.error(message || "系统出错");
-    return Promise.reject(new Error(message || "Error"));
+    return Promise.reject(new ApiRejection(message || "Error"));
   },
   (error: any) => {
     if (error.response?.data) {

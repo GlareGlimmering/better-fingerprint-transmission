@@ -196,3 +196,21 @@ test("kernel aliases display the known upstream without changing the selected bu
   assert.match(page, /:label="describeHY2Kernel\(item\)\.label"\s+:value="item"/);
   assert.match(page, /:title="kernelTooltip\(hysteria2Monitor\.version\)"/);
 });
+test("first TLS-only save includes mandatory listeners and preserves any route draft", () => {
+  for (const mode of ["acme", "tls"]) {
+    for (const outbounds of [null, config().outbounds]) {
+      const saved = { listen: null, trafficStats: null, outbounds } as unknown as Hysteria2ServerConfig;
+      const body = buildHysteria2ConfigPayload(config(), allEnabled, mode, "file", saved);
+      assert.equal(body.listen, ":443");
+      assert.deepEqual(body.trafficStats, { listen: ":9999" });
+      assert.deepEqual(body.outbounds, outbounds);
+      assert.ok(mode === "tls" ? body.tls : body.acme);
+      assert.equal(body.obfs, undefined);
+      assert.equal(saved.listen, null);
+    }
+    const existing = { ...config(), listen: ":7443", trafficStats: { listen: "127.0.0.1:12345" } };
+    const body = buildHysteria2ConfigPayload(config(), allEnabled, mode, "file", existing);
+    assert.equal(body.listen, existing.listen);
+    assert.deepEqual(body.trafficStats, existing.trafficStats);
+  }
+});

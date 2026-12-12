@@ -83,3 +83,5 @@ new_pid=$(systemctl show -p MainPID --value h-ui.service)
 step=core-identity
 cmp "$artifacts/bft-core-linux-amd64" /usr/local/h-ui/bin/hysteria-linux-amd64
 /usr/local/h-ui/bin/hysteria-linux-amd64 version --json | python3 -c 'import json,sys; assert json.load(sys.stdin)["product"] == "BFT Core"'
+step=first-transport
+python3 scripts/test-first-transport.py "$log" /usr/local/h-ui/bin/hysteria-linux-amd64 "$2"

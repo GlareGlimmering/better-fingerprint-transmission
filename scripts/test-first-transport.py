@@ -1,0 +1,113 @@
+"""Disposable fresh-install smoke test. Never print generated credentials."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+log, core, node = sys.argv[1:]
+token = None
+http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def call(path, data=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = urllib.request.Request("http://127.0.0.1:8000/hui" + path,
+                                     None if data is None else json.dumps(data).encode(), headers)
+    with http.open(request, timeout=30) as response:
+        result = json.load(response)
+    assert result["code"] == 20000, (path, result["code"])
+    return result["data"]
+
+
+def apply(path, data):
+    job = call(path, data)
+    for _ in range(100):
+        result = call("/config/applyHysteria2Config?id=" + job["id"])
+        if result["state"] != "pending":
+            assert result["state"] == "succeeded", path
+            return
+        time.sleep(.25)
+    raise TimeoutError(path)
+
+
+output = Path(log).read_text()
+token = call("/auth/login", {
+    key: re.search(rf"^BFT Login {label}: (.+)$", output, re.M)[1]
+    for key, label in (("username", "Username"), ("pass", "Password"))
+})["accessToken"]
+saved = call("/config/getHysteria2Config")
+assert not saved.get("listen") and not saved.get("trafficStats")
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    cert, key = str(root / "cert.pem"), str(root / "key.pem")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=relay.test", "-addext", "subjectAltName=DNS:relay.test",
+                    "-keyout", key, "-out", cert], check=True, stderr=subprocess.DEVNULL)
+    # Use the actual simplified form with the empty API response.
+    script = """
+import {defaultHysteria2ServerConfig as form} from './frontend/src/api/config/types.ts';
+import {buildHysteria2ConfigPayload as payload} from './frontend/src/views/hysteria/list/config-form.ts';
+import {readFileSync} from 'node:fs';
+const {cert,key,saved} = JSON.parse(readFileSync(0, 'utf8'));
+Object.assign(form.tls, {cert,key});
+console.log(JSON.stringify(payload(form, {}, 'tls', 'file', saved)));
+"""
+    body = subprocess.check_output([node, "--experimental-strip-types", "--input-type=module", "-e", script],
+                                   input=json.dumps(dict(cert=cert, key=key, saved=saved)).encode())
+    apply("/config/applyHysteria2Config", json.loads(body))
+    config = call("/config/getHysteria2Config")
+    assert config["listen"] == ":443" and config["trafficStats"]["listen"] == ":9999"
+    password = secrets.token_hex(12)
+    call("/account/saveAccount", {
+        "username": "freshuser", "conPass": password, "quota": 1000000000, "deleted": 0,
+        "expireTime": 253370736000000, "deviceNo": 2, "outbound": "DIRECT",
+    })
+    apply("/hysteria2/start?async=1", {})
+    client = root / "client.yaml"
+    client.write_text(json.dumps({
+        "server": "127.0.0.1:443", "auth": "freshuser." + password,
+        "tls": {"sni": "relay.test", "ca": cert}, "socks5": {"listen": "127.0.0.1:11080"},
+    }))
+    client.chmod(0o600)
+    process = subprocess.Popen([core, "client", "-c", str(client)], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, env={**os.environ, "HYSTERIA_DISABLE_UPDATE_CHECK": "1"})
+    try:
+        expected = secrets.token_bytes(65536)
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(expected)
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                for _ in range(20):
+                    assert process.poll() is None, "Core client exited"
+                    probe = subprocess.run(["curl", "-fs", "--max-time", "2", "--noproxy", "",
+                                            "--socks5-hostname", "127.0.0.1:11080",
+                                            f"http://127.0.0.1:{server.server_port}/"], stdout=subprocess.PIPE)
+                    if not probe.returncode and probe.stdout == expected:
+                        break
+                    time.sleep(.25)
+                else:
+                    raise RuntimeError("fresh account transfer failed")
+            finally:
+                server.shutdown()
+    finally:
+        process.terminate()
+        process.wait(timeout=5)
+    apply("/hysteria2/stop?async=1", {})
+print("Fresh install: admin login, first TLS save, DIRECT account, verified TLS transfer and stop passed.")

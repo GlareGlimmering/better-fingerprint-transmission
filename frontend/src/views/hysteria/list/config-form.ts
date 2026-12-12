@@ -45,6 +45,9 @@ export function buildHysteria2ConfigPayload(
 
   if (savedConfig) {
     const saved = copyConfig(savedConfig);
+    // A fresh installation or a route-only draft has no listeners yet.
+    saved.listen ??= payload.listen;
+    if (payload.trafficStats?.listen) saved.trafficStats ??= { listen: payload.trafficStats.listen };
     delete saved.tls;
     delete saved.acme;
     if (payload.tls) saved.tls = payload.tls;

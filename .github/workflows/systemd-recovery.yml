@@ -101,6 +101,12 @@ jobs:
         if: matrix.state == 'active' || matrix.state == 'stopped'
         run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true bash scripts/test-systemd-recovery.sh "$RUNNER_TEMP/hui-recovery-artifacts" "${{ matrix.state }}" bft-stable
 
-      - name: Exercise fresh installation
+      - uses: actions/setup-node@v7
         if: matrix.state == 'fresh'
-        run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" bash scripts/test-bft-fresh-install.sh "$RUNNER_TEMP/hui-recovery-artifacts"
+        with:
+          node-version-file: frontend/package.json
+          package-manager-cache: false
+
+      - name: Exercise fresh installation and first authenticated transfer
+        if: matrix.state == 'fresh'
+        run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" bash scripts/test-bft-fresh-install.sh "$RUNNER_TEMP/hui-recovery-artifacts" "$(command -v node)"

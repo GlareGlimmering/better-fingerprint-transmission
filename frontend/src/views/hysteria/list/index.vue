@@ -1276,6 +1276,7 @@ import {
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { describeHY2Kernel } from "@/utils/hy2-kernel";
+import { ApiRejection } from "@/utils/request";
 import { assignWith, deepCopy } from "@/utils/copy";
 import {
   UploadRequestOptions,
@@ -1506,12 +1507,13 @@ const submitForm = async () => {
 
   savingConfig.value = true;
   configSaveError.value = "";
-  let awaitingResult = false;
+  let awaitingResult = false, jobStarted = false;
   try {
     if (advancedMode.value) await updateConfigsApi({ configUpdateDtos: configs });
     if (pageClosed) return;
     awaitingResult = true;
     const { data: job } = await beginHysteria2ConfigApplyApi(params);
+    jobStarted = true;
     const result = await waitForHysteria2Job(job, () => pageClosed);
     if (pageClosed) return;
     if (result.state === "pending") {
@@ -1524,7 +1526,7 @@ const submitForm = async () => {
     }
   } catch (error) {
     if (!pageClosed) {
-      configSaveError.value = awaitingResult
+      configSaveError.value = awaitingResult && (jobStarted || !(error instanceof ApiRejection))
         ? t("hysteria.configResultUnknown")
         : (error instanceof Error ? error.message : String(error));
     }
