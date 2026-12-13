@@ -34,7 +34,7 @@ type migrationSourcePair struct {
 }
 
 func MigrateV1(ctx context.Context, assets string, opts Options, deps Dependencies) error {
-	if !usesPairedStableLine(opts.Version) {
+	if !strings.HasPrefix(opts.Version, "v2.") {
 		return errors.New("migration requires an explicit v2 release")
 	}
 	return migratePair(ctx, assets, opts, deps, migrationSourcePair{

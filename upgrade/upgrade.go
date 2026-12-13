@@ -211,7 +211,7 @@ func Run(ctx context.Context, opts Options, deps Dependencies) error {
 		}
 		kernelPath := filepath.Join(opts.DataDir, util.GetHysteria2BinPath())
 		if err := verifyFileDigest(kernelPath, kernelDigest); err != nil {
-			if !opts.RequirePair && (current[0] != 2 || !usesPairedStableLine(release.TagName)) {
+			if !opts.RequirePair && (!usesPairedStableLine(opts.CurrentVersion) || !usesPairedStableLine(release.TagName)) {
 				return fmt.Errorf("installed HY2 kernel does not match the target release pair: %w; use the verified migration installer", err)
 			}
 			source, err := readInstalledPair(ctx, opts, workDir, deps)
@@ -291,8 +291,8 @@ func requireSupportedMajor(currentMajor int, target string) error {
 	if parts[0] < currentMajor {
 		return fmt.Errorf("refusing major-version downgrade from v%d to %s; restore the matching pre-upgrade snapshot", currentMajor, target)
 	}
-	if currentMajor == 2 && parts[0] > 2 {
-		return fmt.Errorf("target %s is outside the supported v2 upgrade line", target)
+	if parts[0] > 3 {
+		return fmt.Errorf("target %s is outside the supported upgrade lines", target)
 	}
 	return nil
 }
@@ -382,13 +382,15 @@ func resolveRelease(ctx context.Context, opts Options, deps Dependencies) (relea
 	if opts.Version != "latest" {
 		return fetchRelease(ctx, base+"/tags/"+url.PathEscape(opts.Version), deps)
 	}
-	// Keep the GitHub Latest pointer on v1 for older unpaired updaters.
-	v2Stable := !opts.Prerelease && usesPairedStableLine(opts.CurrentVersion)
-	if !opts.Prerelease && !v2Stable {
+	// Automatic stable updates stay on the installed major. A v2 to v3
+	// transition requires an explicit target and a v3-aware updater.
+	currentMajor, _, _ := strings.Cut(opts.CurrentVersion, ".")
+	pairedStable := !opts.Prerelease && usesPairedStableLine(opts.CurrentVersion)
+	if !opts.Prerelease && !pairedStable {
 		return fetchRelease(ctx, base+"/latest", deps)
 	}
 	query := "?per_page=30"
-	if v2Stable {
+	if pairedStable {
 		query = "?per_page=100"
 	}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+query, nil)
@@ -411,8 +413,8 @@ func resolveRelease(ctx context.Context, opts Options, deps Dependencies) (relea
 		if release.Draft || !releaseTagPattern.MatchString(release.TagName) {
 			continue
 		}
-		if v2Stable {
-			if release.Prerelease || !usesPairedStableLine(release.TagName) || strings.Contains(release.TagName, "-") {
+		if pairedStable {
+			if release.Prerelease || !strings.HasPrefix(release.TagName, currentMajor+".") || strings.Contains(release.TagName, "-") {
 				continue
 			}
 		} else if !release.Prerelease || !strings.Contains(release.TagName, "-rc.") {
@@ -425,8 +427,8 @@ func resolveRelease(ctx context.Context, opts Options, deps Dependencies) (relea
 	if selected != nil {
 		return *selected, nil
 	}
-	if v2Stable {
-		return releaseInfo{}, errors.New("no published v2 stable release found")
+	if pairedStable {
+		return releaseInfo{}, fmt.Errorf("no published %s stable release found", currentMajor)
 	}
 	return releaseInfo{}, errors.New("no allowed prerelease found")
 }

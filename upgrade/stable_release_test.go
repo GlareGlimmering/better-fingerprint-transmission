@@ -137,10 +137,11 @@ func TestInstallerStableMigrationAndChannelGuard(t *testing.T) {
 	}
 }
 
-func TestV2StableChannelSelectsItsOwnStableLine(t *testing.T) {
+func TestStableChannelSelectsItsOwnPairedMajor(t *testing.T) {
 	const releases = `[{"tag_name":"v1.0.0"},{"tag_name":"v2.0.1"},{"tag_name":"v2.0.10"},
   {"tag_name":"v2.8.0-rc.1","prerelease":true},{"tag_name":"v2.9.0","draft":true},
-  {"tag_name":"v2.9.0-trc.1","prerelease":true}]`
+  {"tag_name":"v2.9.0-trc.1","prerelease":true},
+  {"tag_name":"v3.0.0"},{"tag_name":"v3.0.1"},{"tag_name":"v4.0.0"}]`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/" + DefaultRepository + "/releases/latest":
@@ -154,7 +155,7 @@ func TestV2StableChannelSelectsItsOwnStableLine(t *testing.T) {
 	defer server.Close()
 	opts := DefaultOptions()
 	opts.APIBase = server.URL
-	for current, want := range map[string]string{"v1.0.0": "v1.0.0", "v2.0.0": "v2.0.10", "v2.0.0-trc.1": "v2.0.10"} {
+	for current, want := range map[string]string{"v1.0.0": "v1.0.0", "v2.0.0": "v2.0.10", "v2.0.0-trc.1": "v2.0.10", "v3.0.0": "v3.0.1"} {
 		opts.CurrentVersion = current
 		release, err := resolveRelease(context.Background(), opts, DefaultDependencies())
 		if err != nil || release.TagName != want {
@@ -165,6 +166,19 @@ func TestV2StableChannelSelectsItsOwnStableLine(t *testing.T) {
 	release, err := resolveRelease(context.Background(), opts, DefaultDependencies())
 	if err != nil || release.TagName != "v2.8.0-rc.1" {
 		t.Fatalf("regular prerelease channel selected %s (%v)", release.TagName, err)
+	}
+}
+
+func TestV3PromotionRequiresPairAndPreservesMajorBoundaries(t *testing.T) {
+	for _, tag := range []string{"v2.1.0", "v2.1.1-trc.6", "v3.0.0", "v3.0.1-rc.1"} {
+		if !usesPairedStableLine(tag) || requireSupportedMajor(2, tag) != nil {
+			t.Fatalf("expected supported paired target %s", tag)
+		}
+	}
+	for _, tag := range []string{"v2.1.1-trc.6", "v2.1.0", "v4.0.0"} {
+		if requireSupportedMajor(3, tag) == nil {
+			t.Fatalf("unexpected v3 transition to %s", tag)
+		}
 	}
 }
 

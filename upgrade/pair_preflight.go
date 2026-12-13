@@ -23,7 +23,7 @@ const (
 
 // Major version 2 uses the account consistency and bandwidth kernel pair.
 func usesPairedStableLine(tag string) bool {
-	return strings.HasPrefix(tag, "v2.")
+	return strings.HasPrefix(tag, "v2.") || strings.HasPrefix(tag, "v3.")
 }
 
 var (

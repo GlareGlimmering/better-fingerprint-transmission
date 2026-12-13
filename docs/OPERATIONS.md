@@ -11,7 +11,7 @@ The CLI is `bft`. The panel service is `h-ui.service`, with files under `/usr/lo
 Use this only on a dedicated Relay that also provides a local WireGuard Exit.
 Standard and remote routes do not require it. Check that the installer lists
 `--with-local-exit` or that the installed panel lists `bft setup-local-exit`.
-The published TRC.5 installer does not include this option.
+This option is available in Relay v3.0.0 and in v2.1.1-trc.6.
 
 On Ubuntu, install the required tools and check the network prerequisites:
 
@@ -38,7 +38,7 @@ leave it unchanged. On a fresh system, use the verified installer from the
 same release as the target and supply the exact release tag:
 
 ```bash
-sudo bash bft-install.sh --version "${BFT_VERSION:?select the matching release tag}" --with-local-exit
+sudo bash bft-install.sh --version v3.0.0 --with-local-exit
 ```
 
 On an existing installation with the setup command, including a panel
@@ -84,7 +84,7 @@ sudo bft update --channel prerelease
 
 The service commands control the panel and its managed Core process. `bft end` stops the service without changing the boot setting.
 
-Use the target release's installer for your first transition to the `bft` command. See [BFT Core upgrades](bft-core.md#release-and-first-upgrade). After that transition, use `sudo bft update <tag>` to select a fixed BFT release. Stable is the default update channel. RC is opt-in. TRC requires an explicit tag. Record the installed version and keep an access-controlled snapshot of the service unit, binaries, configuration, and database before changing a paired runtime. `sudo bft uninstall` lists managed files and asks for confirmation before removal.
+For v2 to v3, follow the [fixed v3 installer procedure](../README.md#upgrade-to-v300). The v2 updater stays on its original major version. Use the target release's installer for your first transition to the `bft` command. See [BFT Core upgrades](bft-core.md#release-and-first-upgrade). After that transition, use `sudo bft update <tag>` to select a fixed BFT release. Stable is the default update channel. RC is opt-in. TRC requires an explicit tag. Record the installed version and keep an access-controlled snapshot of the service unit, binaries, configuration, and database before changing a paired runtime. `sudo bft uninstall` lists managed files and asks for confirmation before removal.
 
 If the panel is unavailable, check the systemd unit, recent logs, and loopback listener. Check transport health independently in the panel and with a client on a test endpoint.
 

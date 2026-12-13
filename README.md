@@ -6,7 +6,7 @@ Better Fingerprint Transmission (BFT) is a Linux testbed for studying how observ
 
 ## BFT Local, Relay, and Exit
 
-This repository is **BFT Relay**, the middle node in the three-part BFT system. The three components now have an initial stable release:
+This repository is **BFT Relay**, the middle node in the three-part BFT system. The three components work together as follows:
 
 | Component | Role |
 | --- | --- |
@@ -16,72 +16,57 @@ This repository is **BFT Relay**, the middle node in the three-part BFT system. 
 
 BFT Relay supports standard routes for existing clients and fixed UDP relays for WireGuard experiments. A fixed UDP relay is bound to its configured endpoint. If that endpoint is unavailable, its traffic stops without switching to a different route.
 
+## BFT Relay v3.0.0
+
+[Stable release](https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/tag/v3.0.0) · [Operations](docs/OPERATIONS.md) · [Release assets and checksums](docs/OPERATIONS.md#verify-release-assets)
+
+Relay v3.0.0 uses the same **BFT Core v1.5.0-trc.1** binary verified with Relay v2.1.1-trc.6. The Core version in the release manifest keeps its original identifier. The Relay release is stable.
+
+### Choose a route
+
+| Route | Where traffic exits | What to configure |
+| --- | --- | --- |
+| Standard | The selected outbound node | Keep existing client settings and bind an account to a node. |
+| Remote BFT Exit | A separate Linux server | Enter its IPv4 address or DDNS name and public UDP port on Relay. For NAT, use the provider's mapped port. |
+| Local BFT Exit | The Relay host | Enable the optional Exit service, add a Peer and bind a dedicated account. |
+
+For a remote route, copy **Relay source IPv4** into the Peer on Exit. Enter the **Local forwarding target** in BFT Local. With DDNS this logical target stays fixed when the public IP changes. An invalid or expired destination stops the affected route. [DNS behavior and recovery](docs/core-ddns-relay.md)
+
+For a local route, copy **BFT Exit IP:Port** and **BFT Exit setup** from the Peer card into BFT Local. New Peers receive independent keys. Existing keys stay unchanged until explicitly rotated.
+
 ## Install the latest stable release
 
-Use a dedicated Linux AMD64 host with systemd. BFT uses the existing service and data paths for in-place upgrades. On a fresh host, download and run the installer from the latest stable release.
+Use a dedicated Linux AMD64 host with systemd. For a same-host Exit, first follow the [network prerequisites](docs/OPERATIONS.md#optional-local-exit) and add `--with-local-exit` to the installer command on a fresh host.
 
 ```sh
 curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/latest/download/install.sh -o bft-install.sh &&
 sudo bash bft-install.sh
 ```
 
-Use `bft version` to verify the installed release. The panel listens on `http://127.0.0.1:8000`. Use an SSH local forward for initial access. See the [operations guide](docs/OPERATIONS.md) for commands, updates, and an experiment outline.
+1. Save the initial administrator credentials shown once by the installer.
+2. Forward the private panel port from your workstation with `ssh -L 8000:127.0.0.1:8000 user@relay-host`. Open `http://127.0.0.1:8000`.
+3. Configure TLS in **Transport Management**. The first valid TLS save starts the transport on a fresh installation.
+4. Configure a route and bind a test account. Verify a real transfer. For WireGuard, also check the handshake and traffic in both directions. A healthy process or a successful DNS lookup alone cannot confirm the full path.
 
-## Upgrade a standard BFT Relay installation
+## Upgrade to v3.0.0
 
-On a standard Linux AMD64 installation, upgrade to the fixed stable version and verify the result:
+**Use the target installer for the first upgrade from v2**, including v2.1.1-trc.6. Older v2 update commands reject v3 targets. Schedule a maintenance window and keep an independent backup of the database, configuration, binaries, units and any [local Exit state](docs/OPERATIONS.md#optional-local-exit). Older updaters may omit that state.
 
 ```sh
-sudo bft update v2.1.0 &&
+curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v3.0.0/install.sh -o bft-v3-install.sh &&
+sudo bash bft-v3-install.sh --version v3.0.0 &&
 bft version
 ```
 
-BFT Relay v2.1.0 pairs with the same BFT Core v1.3.0 binary as v2.0.0 and v1.0.3. When the installed Core passes the digest check, the upgrade replaces the panel and restarts its service if it was running. Active sessions may reconnect. Keep the reported recovery snapshot.
+The installer runs the target updater with confirmation enabled automatically. It verifies the release pair, reuses a matching Core or replaces both components on supported installations. Keep the recovery snapshot. Active sessions can reconnect. If verification fails, check the installed versions and files before retrying.
 
-## Test the paired transport release
-
-Relay `v2.1.1-trc.6` pairs with BFT Core `v1.5.0-trc.1`. It adds optional
-same-host Exit setup, independent keys for new Peers and managed Exit
-snapshots. Existing Peer keys stay unchanged until explicit rotation.
-The first valid TLS save starts the transport on an uninitialized installation.
-Verify the service status and a real transfer before putting it into use.
-
-On a Linux AMD64 test host with systemd, use the target release installer
-to install the verified pair or upgrade a standard BFT installation:
-
-```sh
-curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v2.1.1-trc.6/install.sh -o bft-trc-install.sh &&
-sudo bash bft-trc-install.sh --version v2.1.1-trc.6 &&
-bft version
-```
-
-Keep the recovery snapshot. If the installed Core differs, the installer
-must verify the installed release pair before replacing both components.
-Active connections may reconnect during the change.
-
-- **Remote route.** In **Outbound Nodes → BFT Remote route**, enter the Exit
-  IPv4 or DDNS domain with its UDP port. Bind a dedicated account, then
-  copy the stable Local forwarding target. The remote Exit assigns the
-  WireGuard peer's tunnel address. A DNS address change needs no Local
-  reconfiguration. [DDNS behavior and recovery](docs/core-ddns-relay.md)
-- **Local BFT Exit.** The **Local BFT Exit** tab manages peers when the
-  independent Exit service is configured on Relay. Click **BFT Exit IP:Port**
-  to copy the Local forwarding target. The peer card shows the assigned
-  tunnel IPv4 and its device source addresses. See the [optional same-host
-  setup](docs/OPERATIONS.md#optional-local-exit) for prerequisites and
-  installation on builds that include the setup command.
-
-Before stable promotion, verify a real WireGuard handshake and transfer on
-both remote and local routes. For a DDNS route, repeat the transfer after
-a controlled public address change with the same Local configuration.
-Verify that DNS failure stops the affected route while an independent route
-keeps working.
+After the transition, use `sudo bft update` for stable updates within v3. To add the optional local Exit later, run `sudo bft setup-local-exit --check` followed by `sudo bft setup-local-exit` after preparing the host. To return to an earlier major version, restore its matching pre-upgrade snapshot.
 
 ## Release channels
 
 | Channel | Example | Intended use |
 | --- | --- | --- |
-| Stable | `v2.1.0` | Default updates and repeatable experiments |
+| Stable | `v3.0.0` | Default updates and repeatable experiments |
 | RC | `v2.0.1-rc.1` | Panel acceptance testing |
 | TRC | `v2.1.1-trc.6` | Explicit installation of paired transport candidates |
 
