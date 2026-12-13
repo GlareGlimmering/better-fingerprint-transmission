@@ -1,6 +1,7 @@
 package vo
 
 type XraySettingsVo struct {
+	Bindings  map[string][]string     `json:"bindings,omitempty"`
 	Version   string                  `json:"version"`
 	Outbounds []XrayManagedOutboundVo `json:"outbounds"`
 }

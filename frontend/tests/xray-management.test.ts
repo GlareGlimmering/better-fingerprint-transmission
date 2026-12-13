@@ -101,7 +101,7 @@ test("per-outbound tests send stable ID and protocol to the backend", () => {
 });
 
 test("ordinary editor saves and applies without four manual steps", () => {
-  assert.match(component, /await saveXrayDraftApi\(settings\); await applyXrayApi\(\)/);
+  assert.match(component, /await saveAppliedNodesApi\(settings\)/);
   assert.match(component, /await saveAndApply\(\)/);
 });
 
@@ -178,6 +178,9 @@ test("Outbound Nodes manages fixed UDP relays through the HY2 apply job", () => 
   assert.match(nodes, /name="local" lazy>\s*<LocalExitPeers/);
   assert.match(relay, /xray\.relayTunnelSource/);
   assert.match(relay, /xray\.relayLocalTarget/);
+  assert.match(relay, /xray\.forExit[\s\S]*?copyTarget\(inventory\.relayIP\)/);
+  assert.match(relay, /copyTarget\(row\.clientAddr \|\| row\.addr\)[\s\S]*?xray\.forLocal/);
+  assert.doesNotMatch(relay, /copyTarget\(row\.addr\)|copyTarget\(part\)/);
   assert.match(nodes, /name="runtime" lazy>\s*<OutboundRuntime/);
   assert.doesNotMatch(nodes, /el-collapse/);
   assert.doesNotMatch(nodes, /getXrayStatusApi|editor\.uuid/);
@@ -200,6 +203,8 @@ test("account rows and outbound tables use protocol-specific icons without an ac
   const icon = readFileSync(new URL("../src/components/RouteIcon.vue", import.meta.url), "utf8");
   assert.match(component, /<RouteIcon :kind="scope\.row\.protocol"\s*\/>/);
   assert.match(accounts, /item\.source === "local_exit" \? "relay-local" : item\.type === "udprelay" \? "relay"/);
+  assert.match(accounts, /#prefix>\s*<RouteIcon :kind="outboundIcon\(dataForm\.outbound\)"/);
+  assert.match(accounts, /<RouteIcon v-if="relayAccount" :kind="outboundIcon\(item\.name\)"/);
   assert.doesNotMatch(accounts, /account-filters|common\.search/);
   for (const protocol of ["vless", "hy2", "socks5", "http", "relay"]) {
     assert.match(icon, new RegExp(`kind === '${protocol}'`));

@@ -23,13 +23,16 @@
       @close="configSaveError = ''"
     />
 
+    <p v-if="lifecycleLoading && !savedConfig" role="status">{{ t("xray.resumeJob") }}</p>
     <el-form
+      :disabled="!savedConfig || lifecycleLoading || savingConfig"
       ref="dataFormRef"
       :rules="dataFormRules"
       label-position="top"
       :model="dataForm"
       class="transport-config-form"
     >
+      <p v-if="savedConfig && !savedConfig.tls && !savedConfig.acme" class="hui-section-description mb-3">{{ t("xray.firstTLS") }}</p>
       <el-card shadow="never" class="hui-panel tls-panel">
         <template #header><h2 class="hui-section-title">{{ $t("hysteria.groups.tls") }}</h2></template>
         <el-alert v-if="tlsMissing" :title="tlsMissing" type="warning" :closable="false" show-icon class="mb-3" />
@@ -1211,7 +1214,8 @@
         </el-form-item>
         <el-form-item>
           <div class="hui-actions kernel-actions">
-            <el-select
+            <span v-if="hysteria2Versions.length === 1" :title="kernelTooltip(hysteria2Version)">{{ describeHY2Kernel(hysteria2Version).label }}</span>
+            <el-select v-else
               v-model="hysteria2Version"
               :placeholder="$t('hysteria.hysteria2Version')"
               class="kernel-select"
@@ -1270,6 +1274,7 @@ import {
   listConfigApi,
   updateConfigsApi,
   beginHysteria2ConfigApplyApi,
+  getHysteria2ConfigApplyStatusApi,
   waitForHysteria2Job,
   uploadCertFileApi,
 } from "@/api/config";
@@ -1487,6 +1492,34 @@ const configSaveError = ref("");
 let pageClosed = false;
 onBeforeUnmount(() => { pageClosed = true; });
 
+// Only the opaque job identifier survives navigation. Never store the form.
+const pendingKey = "bft:transport-job:" + location.pathname;
+function rememberJob(id?: string) {
+  try {
+    if (id) sessionStorage.setItem(pendingKey, id);
+    else sessionStorage.removeItem(pendingKey);
+  } catch { /* Storage may be disabled. Keep polling on this page. */ }
+}
+async function resumeJob() {
+  let id = "";
+  try { id = sessionStorage.getItem(pendingKey) || ""; } catch { return; }
+  if (!id) return;
+  state.lifecycleLoading = true;
+  try {
+    const { data } = await getHysteria2ConfigApplyStatusApi(id);
+    const result = await waitForHysteria2Job(data, () => pageClosed);
+    if (pageClosed) return;
+    if (result.state !== "pending") rememberJob();
+    if (result.state === "succeeded") ElMessage.success(t("common.success"));
+    else configSaveError.value = result.error || t("hysteria.configResultUnknown");
+  } catch (e) {
+    if (e instanceof ApiRejection) rememberJob();
+    if (!pageClosed) configSaveError.value = t("hysteria.configResultUnknown");
+  } finally {
+    state.lifecycleLoading = false;
+  }
+}
+
 const submitForm = async () => {
   if (!savedConfig.value || savingConfig.value || state.lifecycleLoading) return;
   if (!await dataFormRef.value.validate().catch(() => false) ||
@@ -1514,8 +1547,10 @@ const submitForm = async () => {
     awaitingResult = true;
     const { data: job } = await beginHysteria2ConfigApplyApi(params);
     jobStarted = true;
+    rememberJob(job.id);
     const result = await waitForHysteria2Job(job, () => pageClosed);
     if (pageClosed) return;
+    if (result.state !== "pending") rememberJob();
     if (result.state === "pending") {
       configSaveError.value = t("hysteria.configResultUnknown");
     } else if (result.state === "failed") {
@@ -1585,6 +1620,7 @@ const setConfig = () => {
 const setHysteria2Versions = async () => {
   const { data } = await listReleaseApi();
   state.hysteria2Versions = data;
+  if (data.length === 1) state.hysteria2Version = data[0];
 };
 
 const kernelTooltip = (version?: string) => {
@@ -1620,6 +1656,7 @@ const handleLifecycleAction = async (
       restart: restartHysteria2Api,
     }[action];
     const { data: job } = await begin();
+    rememberJob(job.id);
     let result: Hysteria2ApplyResult;
     try {
       result = await waitForHysteria2Job(job, () => pageClosed);
@@ -1628,6 +1665,7 @@ const handleLifecycleAction = async (
       return;
     }
     if (pageClosed) return;
+    if (result.state !== "pending") rememberJob();
     if (result.state === "pending") {
       ElMessage.error(t("hysteria.lifecycleResultUnknown"));
     } else if (result.state === "failed") {
@@ -1666,9 +1704,11 @@ const uploadCertFile = async (params: UploadRequestOptions) => {
       !params.file.name.endsWith(".key")
     ) {
       ElMessage.error("file format not supported");
+      return;
     }
     if (params.file.size > 1024 * 1024) {
       ElMessage.error("the file is too big");
+      return;
     }
     let formData = new FormData();
     formData.append("file", params.file);
@@ -1694,7 +1734,9 @@ watch(() => route.query.section, section => {
   }
 }, { immediate: true });
 
-onMounted(() => {
+onMounted(async () => {
+  await resumeJob();
+  if (pageClosed) return;
   void setConfig().catch(() => {});
   setHysteria2Versions();
   setHysteria2Monitor();

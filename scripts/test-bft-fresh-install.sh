@@ -60,7 +60,11 @@ wait_for_panel() {
   return 1
 }
 
-bash "$artifacts/install.sh" --version "$target" >"$log" 2>&1
+options=()
+if [[ ${BFT_TEST_LOCAL_EXIT:-0} == 1 ]]; then
+  options+=(--with-local-exit)
+fi
+bash "$artifacts/install.sh" --version "$target" "${options[@]}" >"$log" 2>&1
 grep -Fq 'BFT installed successfully' "$log"
 step=installed-cli
 [[ $(bft version) == "BFT version $target" ]]

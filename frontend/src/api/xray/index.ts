@@ -9,7 +9,10 @@ import type {
 } from "./types";
 
 export const getXraySettingsApi = (): AxiosPromise<XraySettings> =>
-  request({ url: "/xray/settings", method: "get" });
+  request({ url: "/xray/settings", method: "get", params: { active: 1 } });
+
+export const saveAppliedNodesApi = (data: XraySettings): AxiosPromise =>
+  request({ url: "/xray/draft", method: "post", params: { apply: 1 }, data: {version: data.version, outbounds: data.outbounds} });
 
 export const saveXrayDraftApi = (data: XraySettings): AxiosPromise =>
   request({ url: "/xray/draft", method: "post", data });

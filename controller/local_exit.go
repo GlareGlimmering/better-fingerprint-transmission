@@ -8,6 +8,7 @@ import (
 )
 
 func ListLocalExitPeers(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	list, err := service.ListLocalExitPeers()
 	if err != nil {
 		vo.Fail(err.Error(), c)
@@ -35,16 +36,27 @@ func BeginDeleteLocalExitPeer(c *gin.Context) {
 	}
 }
 
-func CopyLocalExitPublicKey(c *gin.Context) {
+type peerIdentityRequest struct {
+	ID string `json:"id" validate:"required,max=30"`
+}
+
+func CopyLocalExitSetup(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	key, err := service.LocalExitPublicKey()
+	request, err := validateField(c, peerIdentityRequest{})
+	if err != nil {
+		return
+	}
+	setup, err := service.LocalExitSetup(request.ID)
 	if err != nil {
 		vo.Fail(err.Error(), c)
 		return
 	}
-	vo.Success(map[string]string{"publicKey": key}, c)
+	vo.Success(map[string]string{"setup": setup}, c)
 }
 
 func BeginRotateLocalExitKey(c *gin.Context) {
-	beginHysteria2Job(c, service.RotateLocalExitKey)
+	request, err := validateField(c, peerIdentityRequest{})
+	if err == nil {
+		beginHysteria2Job(c, func() error { return service.RotateLocalExitKey(request.ID) })
+	}
 }

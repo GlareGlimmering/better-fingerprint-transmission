@@ -31,10 +31,14 @@ test("local Exit keeps the key masked and copies the complete endpoint", () => {
   const editor = readFileSync(new URL("../src/views/xray/local-exit-peer-editor.vue", import.meta.url), "utf8");
   assert.match(card, /@click="copyValue\(inventory\.target\)"/);
   assert.doesNotMatch(card, /targetIPv4|targetPort|installLocked/);
-  assert.match(card, /<span class="key-mask" aria-hidden="true">/);
+  assert.doesNotMatch(card, /key-mask|localExitPublicKey|localExitCopyKey/);
   assert.match(card, /class="source-blocks hui-edit-value" :disabled="saving" @click="open\(peer\)"/);
-  assert.match(card, /await copyLocalExitPublicKeyApi\(\)/);
-  assert.match(card, /await ElMessageBox\.confirm\(t\("xray\.localExitRotateConfirm"\)/);
+  assert.match(card, /await copyLocalExitSetupApi\(peer\.id\)/);
+  assert.match(card, /await ElMessageBox\.confirm\(t\("xray\.localExitRotateConfirm",/);
+  assert.match(card, /copyText\(data\.setup\)/);
+  assert.match(card, /rotateLocalExitKeyApi\(peer\.id\)/);
+  assert.match(editor, /v-if="!peer".*peerLocalPublicKey/);
+  assert.doesNotMatch(editor, /peer\?\.publicKey/);
   assert.doesNotMatch(card, /inventory\.publicKey/);
   assert.match(card, /@click="copyValue\(peer\.tunnelIPv4\)"/);
   assert.match(editor, /:model-value="peer\.tunnelIPv4" readonly/);

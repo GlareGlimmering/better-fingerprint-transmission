@@ -9,6 +9,7 @@ readonly HUI_BINARY_ASSET="h-ui-linux-amd64"
 readonly HUI_CHECKSUM_ASSET="SHA256SUMS"
 
 requested_version="latest"
+with_local_exit=0
 use_prerelease=0
 migrate_v1=0
 readonly panel_port="8000"
@@ -24,12 +25,15 @@ usage() {
 Install or upgrade BFT on Linux AMD64 with systemd.
 
 Usage:
-  install.sh [version] [--version VERSION] [--prerelease] [--yes] [--migrate-v1]
+  install.sh [version] [--version VERSION] [--prerelease] [--yes] [--migrate-v1] [--with-local-exit]
 
 Without a version, the latest stable release is installed. Use --prerelease
 to select the newest RC. Existing installations are upgraded in place. The
 panel always listens on port 8000. Use --migrate-v1 with an exact v2
 version for legacy fixtures. Install BFT on a fresh system.
+--with-local-exit also sets up the optional local WireGuard service on
+a fresh host. Requires iproute2, nftables, wireguard-tools and IPv4 forwarding.
+For an existing panel run sudo bft setup-local-exit.
 EOF
 }
 
@@ -40,6 +44,10 @@ parse_args() {
         (($# >= 2)) || fail "--version requires a value"
         requested_version="$2"
         shift 2
+        ;;
+      --with-local-exit)
+        with_local_exit=1
+        shift
         ;;
       --migrate-v1)
         migrate_v1=1
@@ -396,7 +404,13 @@ main() {
   work_dir="$installer_work_dir"
   candidate="${work_dir}/${HUI_BINARY_ASSET}"
   sums="${work_dir}/${HUI_CHECKSUM_ASSET}"
+  if ((with_local_exit && (existing || migrate_v1))); then
+    fail "--with-local-exit is for fresh installs only. Use sudo bft setup-local-exit on the installed panel"
+  fi
   download_and_verify "$target" "$candidate" "$sums"
+  if ((with_local_exit)); then
+    "$candidate" setup-local-exit --check || fail "local Exit preflight failed before panel installation"
+  fi
 
   if ((migrate_v1)); then
     migrate_existing_v1 "$target" "$candidate"
@@ -406,6 +420,10 @@ main() {
     fresh_install "$target" "$candidate"
   fi
   install_cli_link
+  if ((with_local_exit)); then
+    "${HUI_INSTALL_DIR}/h-ui" setup-local-exit ||
+      fail "panel installed, local Exit setup failed. Fix the error and retry sudo bft setup-local-exit"
+  fi
 
   local hui_version hy2_version service_state panel_summary
   hui_version="$("${HUI_INSTALL_DIR}/h-ui" version 2>/dev/null || true)"

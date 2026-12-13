@@ -1,6 +1,7 @@
 package service
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +18,7 @@ import (
 var hysteria2ConfigApplyMutex sync.Mutex
 
 type hysteria2ConfigApplyOps struct {
+	startFirst  bool
 	prepare     func(bo.Hysteria2ServerConfig) ([]byte, error)
 	runtimeYAML func([]byte) ([]byte, error)
 	readDB      func() ([]byte, error)
@@ -29,6 +31,16 @@ type hysteria2ConfigApplyOps struct {
 	stop        func() error
 	start       func() error
 	path        string
+}
+
+// ApplyTransportSettings starts only the first TLS setup. Other edits
+// preserve the operator's explicit stopped state.
+func ApplyTransportSettings(config bo.Hysteria2ServerConfig) error {
+	return runHysteria2Lifecycle(func() error {
+		ops := defaultHysteria2ConfigApplyOps()
+		ops.startFirst = true
+		return applyHysteria2ConfigSerialized(config, ops)
+	})
 }
 
 func ApplyHysteria2Config(config bo.Hysteria2ServerConfig) error {
@@ -152,9 +164,20 @@ func applyHysteria2Config(config bo.Hysteria2ServerConfig, ops hysteria2ConfigAp
 	if err := ops.writeFile(ops.path, runtimeYAML, constant.Hysteria2ConfigMode); err != nil {
 		return applyFailureWithRollback("replace Hysteria2 YAML", err, oldDB, oldYAML, oldYAMLExists, wasRunning, ops)
 	}
-	if wasRunning {
+	var prior bo.Hysteria2ServerConfig
+	first := ops.startFirst && !wasRunning && (config.TLS != nil || config.ACME != nil) &&
+		yaml.Unmarshal(oldDB, &prior) == nil && prior.TLS == nil && prior.ACME == nil
+	if wasRunning || first {
 		if err := ops.start(); err != nil {
 			return applyFailureWithRollback("start Hysteria2 with new config", err, oldDB, oldYAML, oldYAMLExists, wasRunning, ops)
+		}
+		if first {
+			if err := dao.UpdateConfig([]string{constant.Hysteria2Enable}, map[string]interface{}{"value": "1"}); err != nil {
+				if stopErr := ops.stop(); stopErr != nil {
+					return fmt.Errorf("save startup state failed: %v; transport still running: %w", err, stopErr)
+				}
+				return applyFailureWithRollback("save startup state", err, oldDB, oldYAML, oldYAMLExists, false, ops)
+			}
 		}
 	}
 	return nil
@@ -207,6 +230,14 @@ func validateHysteria2Candidate(path, kernelPath string) error {
 	}
 	if config.TrafficStats == nil || config.TrafficStats.Listen == nil {
 		return errors.New("trafficStats.listen is required")
+	}
+	if pair := config.TLS; pair != nil {
+		if pair.Cert == nil || pair.Key == nil {
+			return errors.New("TLS certificate and key are required")
+		}
+		if _, err := tls.LoadX509KeyPair(*pair.Cert, *pair.Key); err != nil {
+			return errors.New("TLS certificate and private key must be readable and match")
+		}
 	}
 	if err := validateACMEWorker(config, kernelPath); err != nil {
 		return err

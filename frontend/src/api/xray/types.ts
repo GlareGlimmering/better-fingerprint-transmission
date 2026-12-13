@@ -1,4 +1,5 @@
 export interface XraySettings {
+  bindings?: Record<string, string[]>;
   version: string;
   outbounds: XrayOutbound[];
 }

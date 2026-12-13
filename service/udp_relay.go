@@ -30,6 +30,8 @@ type FixedUDPRelay struct {
 }
 
 type FixedUDPRelayInventory struct {
+	RelayIP                  string               `json:"relayIP,omitempty"`
+	Bindings                 map[string][]string  `json:"bindings"`
 	DNSSupported             bool                 `json:"dnsSupported"`
 	Supported                bool                 `json:"supported"`
 	Relays                   []FixedUDPRelay      `json:"relays"`
@@ -68,9 +70,29 @@ func ListFixedUDPRelays() (FixedUDPRelayInventory, error) {
 			}
 		}
 	}
+	list.RelayIP, _ = NodeAddress()
+	list.Bindings, err = routeBindings()
+	if err != nil {
+		return FixedUDPRelayInventory{}, err
+	}
 	list.LegacyAdapterAccounts, err = listLegacyRelayAccounts()
 	list.LegacyAdapterCheckFailed = err != nil
 	return list, nil
+}
+
+// Expose only display names to the authenticated route editor.
+func routeBindings() (map[string][]string, error) {
+	accounts, err := dao.ListAccount("role = ?", "user")
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[string][]string)
+	for _, a := range accounts {
+		if key := strings.ToLower(AccountOutbound(a)); key != "" && a.Username != nil {
+			m[key] = append(m[key], *a.Username)
+		}
+	}
+	return m, nil
 }
 
 func listLegacyRelayAccounts() ([]legacyRelayAccount, error) {

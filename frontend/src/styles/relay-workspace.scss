@@ -110,9 +110,22 @@ body {
 .el-dialog.hui-dialog :is(.el-alert, [role="alert"]) { margin-block: .65rem; }
 .el-upload-dragger { padding: .75rem 1rem; background-color: var(--hui-input); }
 .el-upload-dragger .el-button { max-inline-size: 100%; }
-:where(#app, .el-overlay, .el-popper) :is(a, button, input, [role="tab"]):focus-visible {
+:where(#app, .el-overlay, .el-popper) :is(a, button, input:not([class*="el-"]), [role="tab"]):focus-visible {
   outline: 2px solid var(--hui-focus);
   outline-offset: 2px;
+}
+
+// Keep one focus indication on the field, including search and date inputs.
+:is(.el-input__wrapper, .el-select__wrapper, .el-range-editor) input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+:is(.el-input__wrapper.is-focus, .el-select__wrapper.is-focused, .el-range-editor.is-active, .el-textarea__inner:focus) {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--el-color-primary), 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+@media (forced-colors: active) {
+  :is(.el-input__wrapper, .el-select__wrapper, .el-range-editor):focus-within { outline: 2px solid Highlight; }
 }
 
 @media (width <= 767px) {

@@ -28,11 +28,13 @@ const (
 var localExitAddress = fmt.Sprintf("127.0.0.1:%d", localexit.Port)
 
 type LocalExitInventory struct {
-	Ready  bool             `json:"ready"`
-	Reason string           `json:"reason,omitempty"`
-	Peers  []localexit.Peer `json:"peers"`
-	KeySet bool             `json:"keySet"`
-	Target string           `json:"target,omitempty"`
+	LegacyIDs []string            `json:"legacyIDs,omitempty"`
+	Bindings  map[string][]string `json:"bindings"`
+	Ready     bool                `json:"ready"`
+	Reason    string              `json:"reason,omitempty"`
+	Peers     []localexit.Peer    `json:"peers"`
+	KeySet    bool                `json:"keySet"`
+	Target    string              `json:"target,omitempty"`
 }
 
 type localExitSettings struct {
@@ -78,6 +80,16 @@ func ListLocalExitPeers() (LocalExitInventory, error) {
 	}
 	if peers != nil {
 		list.Peers = peers
+		for i, p := range peers {
+			list.Peers[i].PublicKey = ""
+			if p.Endpoint() == localExitAddress {
+				list.LegacyIDs = append(list.LegacyIDs, p.ID)
+			}
+		}
+		list.Bindings, err = routeBindings()
+		if err != nil {
+			return list, err
+		}
 	}
 	list.KeySet, list.Target = true, localExitTarget
 	caps := readUDPRelayCapabilities(util.GetHysteria2BinPath())
@@ -92,6 +104,10 @@ func ListLocalExitPeers() (LocalExitInventory, error) {
 }
 
 func ChangeLocalExitPeer(previous string, draft *localexit.PeerDraft) error {
+	return changeLocalExitPeer(previous, draft, false)
+}
+
+func changeLocalExitPeer(previous string, draft *localexit.PeerDraft, rotate bool) error {
 	return runHysteria2Lifecycle(func() error {
 		hysteria2ConfigApplyMutex.Lock()
 		defer hysteria2ConfigApplyMutex.Unlock()
@@ -120,7 +136,24 @@ func ChangeLocalExitPeer(previous string, draft *localexit.PeerDraft) error {
 			return err
 		}
 		var next []localexit.Peer
-		if draft == nil {
+		if rotate {
+			i := slices.IndexFunc(peers, func(p localexit.Peer) bool { return p.ID == previous })
+			if i < 0 || peers[i].Disabled {
+				return errors.New("Peer is missing or disabled")
+			}
+			next = slices.Clone(peers)
+			if err := next[i].NewIdentity(peers); err != nil {
+				return err
+			}
+			index := slices.IndexFunc(config.Outbounds, func(e bo.ServerConfigOutboundEntry) bool { return localExitOutboundMatches(e, previous) })
+			if index < 0 || config.Outbounds[index].UDPRelay.Addr != peers[i].Endpoint() {
+				return errors.New("Peer does not match the active route")
+			}
+			if next[i].Endpoint() == peers[i].Endpoint() {
+				return changePeerIdentity(path, peers, next, i, localexit.Peer.ApplyIdentity)
+			}
+			config.Outbounds[index].UDPRelay.Addr = next[i].Endpoint()
+		} else if draft == nil {
 			index := slices.IndexFunc(peers, func(p localexit.Peer) bool { return p.ID == previous })
 			if index < 0 {
 				return errors.New("Peer no longer exists")
@@ -137,6 +170,16 @@ func ChangeLocalExitPeer(previous string, draft *localexit.PeerDraft) error {
 				return localExitOutboundMatches(entry, previous)
 			})
 		} else {
+			if previous != "" {
+				for _, existing := range peers {
+					if existing.ID == previous {
+						if draft.PublicKey != "" && draft.PublicKey != existing.PublicKey {
+							return errors.New("cannot change a saved Local public key")
+						}
+						draft.PublicKey = existing.PublicKey
+					}
+				}
+			}
 			var peer localexit.Peer
 			next, peer, err = localexit.EditPeer(peers, previous, *draft, pool, settings.PublicKey)
 			if err != nil {
@@ -146,7 +189,7 @@ func ChangeLocalExitPeer(previous string, draft *localexit.PeerDraft) error {
 				name, kind := peer.ID, "udpRelay"
 				config.Outbounds = append(config.Outbounds, bo.ServerConfigOutboundEntry{
 					Name: &name, Type: &kind,
-					UDPRelay: &bo.ServerConfigOutboundUDPRelay{Addr: localExitAddress, ClientAddr: localExitTarget},
+					UDPRelay: &bo.ServerConfigOutboundUDPRelay{Addr: peer.Endpoint(), ClientAddr: localExitTarget},
 				})
 			}
 		}
@@ -169,8 +212,14 @@ func ChangeLocalExitPeer(previous string, draft *localexit.PeerDraft) error {
 }
 
 func localExitOutboundMatches(e bo.ServerConfigOutboundEntry, id string) bool {
-	return isUDPRelay(e) && e.Name != nil && strings.EqualFold(*e.Name, id) &&
-		e.UDPRelay != nil && e.UDPRelay.Addr == localExitAddress && e.UDPRelay.ClientAddr == localExitTarget
+	if !isUDPRelay(e) || e.Name == nil || !strings.EqualFold(*e.Name, id) || e.UDPRelay == nil || e.UDPRelay.ClientAddr != localExitTarget {
+		return false
+	}
+	if e.UDPRelay.Addr == localExitAddress {
+		return true
+	}
+	addr, err := netip.ParseAddrPort(e.UDPRelay.Addr)
+	return strings.HasPrefix(id, "local-") && err == nil && addr.Addr() == netip.MustParseAddr("127.0.0.1") && addr.Port() > localexit.Port && addr.Port() <= localexit.Port+localexit.MaxSlot
 }
 
 func applyLocalExitPeerChange(path string, old, next []localexit.Peer, reload, applyRoutes func() error) error {
@@ -193,12 +242,6 @@ func applyLocalExitPeerChange(path string, old, next []localexit.Peer, reload, a
 	return fmt.Errorf("%w; previous local Exit Peers restored", err)
 }
 
-func LocalExitPublicKey() (string, error) {
-	hysteria2ConfigApplyMutex.Lock()
-	defer hysteria2ConfigApplyMutex.Unlock()
-	return readLocalExitPublicKey()
-}
-
 func readLocalExitPublicKey() (string, error) {
 	data, err := os.ReadFile(filepath.Join(localExitDir, localexit.PrivateKeyFile))
 	if err != nil {
@@ -207,42 +250,38 @@ func readLocalExitPublicKey() (string, error) {
 	return localexit.PublicKey(data)
 }
 
-func RotateLocalExitKey() error {
+func LocalExitSetup(id string) (string, error) {
 	hysteria2ConfigApplyMutex.Lock()
 	defer hysteria2ConfigApplyMutex.Unlock()
-	if localExitSystemctl("is-active", "--quiet") != nil {
-		return errors.New("the local BFT Exit service is stopped")
-	}
-	path := filepath.Join(localExitDir, localexit.PrivateKeyFile)
-	old, err := os.ReadFile(path)
+	peers, err := localexit.LoadPeers(filepath.Join(localExitDir, "peers.json"))
 	if err != nil {
-		return errors.New("the local Exit WireGuard key is unavailable")
+		return "", err
 	}
-	next, err := localexit.GeneratePrivateKey()
-	if err != nil {
-		return err
-	}
-	return rotateLocalExitKey(path, old, next, func() error {
-		if err := localExitSystemctl("reload"); err != nil {
-			return fmt.Errorf("reload local BFT Exit after key change: %w", err)
+	for _, peer := range peers {
+		if peer.ID == id {
+			master, err := os.ReadFile(filepath.Join(localExitDir, localexit.PrivateKeyFile))
+			if err != nil {
+				return "", err
+			}
+			return peer.Setup(master)
 		}
-		return localExitSystemctl("is-active", "--quiet")
-	})
+	}
+	return "", errors.New("Peer no longer exists")
 }
 
-func rotateLocalExitKey(path string, old, next []byte, reload func() error) error {
-	if err := atomicWriteFile(path, next, 0600); err != nil {
+func RotateLocalExitKey(id string) error {
+	if id == "" {
+		return errors.New("select a Peer to rotate")
+	}
+	return changeLocalExitPeer(id, nil, true)
+}
+
+func changePeerIdentity(path string, old, next []localexit.Peer, i int, apply func(localexit.Peer) error) error {
+	if err := localexit.SavePeers(path, next); err != nil {
 		return err
 	}
-	applyErr := reload()
-	if applyErr == nil {
-		return nil
+	if err := apply(next[i]); err != nil {
+		return errors.Join(err, localexit.SavePeers(path, old), apply(old[i]))
 	}
-	if err := atomicWriteFile(path, old, 0600); err != nil {
-		return errors.Join(applyErr, fmt.Errorf("restore previous local Exit key: %w", err))
-	}
-	if err := reload(); err != nil {
-		return errors.Join(applyErr, fmt.Errorf("restore local Exit runtime: %w", err))
-	}
-	return fmt.Errorf("%w; previous local Exit key restored", applyErr)
+	return nil
 }

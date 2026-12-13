@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"h-ui/deploy"
 	"h-ui/model/constant"
 )
 
@@ -171,6 +172,51 @@ func inspectUninstall(opts Options, run uninstallExec) (uninstallPlan, error) {
 		plan.preserved = append(plan.preserved, xray.name+" and "+xrayDir+" ("+xrayErr.Error()+")")
 	} else if removeXray {
 		plan.services = append(plan.services, xray)
+	}
+	// The local Exit unit uses the panel executable for ExecStop. Stop it
+	// before unlinking the binary, only when its full definition matches.
+	exit := uninstallService{"bft-relay-exit.service", filepath.Join(filepath.Dir(opts.SystemdUnitPath), "bft-relay-exit.service")}
+	exitDir := filepath.Join(filepath.Dir(opts.StateDir), "bft-relay-exit")
+	owned, err := inspectUninstallService(exit, run, deploy.ManagedExitUnit)
+	if err != nil {
+		return plan, fmt.Errorf("check local Exit before removing its runtime: %w", err)
+	}
+	if owned {
+		plan.services = append(plan.services, exit)
+		files, err := uninstallDirEntries(exitDir)
+		if err != nil {
+			return plan, err
+		}
+		prune := files != nil
+		for _, entry := range files {
+			path := filepath.Join(exitDir, entry.Name())
+			switch entry.Name() {
+			case "settings.json", "peers.json", "wireguard.key":
+				if entry.Type().IsRegular() {
+					plan.files = append(plan.files, path)
+					continue
+				}
+			case "bin":
+				if entry.IsDir() {
+					bins, err := uninstallDirEntries(path)
+					if err != nil {
+						return plan, err
+					}
+					if len(bins) == 1 && bins[0].Name() == "wg" && bins[0].Type().IsRegular() {
+						plan.files = append(plan.files, filepath.Join(path, "wg"))
+						plan.dirs = append(plan.dirs, path)
+						continue
+					}
+				}
+			}
+			prune = false
+			plan.preserved = append(plan.preserved, path)
+		}
+		if prune {
+			plan.dirs = append(plan.dirs, exitDir)
+		}
+	} else if _, err := os.Lstat(exitDir); err == nil {
+		plan.preserved = append(plan.preserved, exitDir+" (no managed local Exit unit)")
 	}
 	stateEntries, err := uninstallDirEntries(opts.StateDir)
 	if err != nil {

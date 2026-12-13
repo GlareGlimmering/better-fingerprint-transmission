@@ -12,7 +12,11 @@ import (
 )
 
 func GetXraySettings(c *gin.Context) {
-	settings, err := service.GetXraySettings()
+	get := service.GetXraySettings
+	if c.Query("active") == "1" {
+		get = service.AppliedNodes
+	}
+	settings, err := get()
 	if err != nil {
 		vo.Fail(err.Error(), c)
 		return
@@ -50,7 +54,11 @@ func SaveXrayDraft(c *gin.Context) {
 		}
 		settings.Outbounds = append(settings.Outbounds, outbound)
 	}
-	if err := service.SaveXrayDraft(settings); err != nil {
+	save := service.SaveXrayDraft
+	if c.Query("apply") == "1" {
+		save = service.SaveAndApplyNodes
+	}
+	if err := save(settings); err != nil {
 		vo.Fail(err.Error(), c)
 		return
 	}

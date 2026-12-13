@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
+
 	"gopkg.in/yaml.v3"
 	"h-ui/model/bo"
 	"h-ui/model/constant"
@@ -252,7 +252,7 @@ func applyHysteria2Config(hysteria2ServerConfig bo.Hysteria2ServerConfig) error 
 		needResetPortHopping = true
 	}
 
-	if err = service.ApplyHysteria2Config(hysteria2ServerConfig); err != nil {
+	if err = service.ApplyTransportSettings(hysteria2ServerConfig); err != nil {
 		return err
 	}
 
@@ -430,35 +430,28 @@ func UploadCertFile(c *gin.Context) {
 		vo.Fail("the file is too big", c)
 		return
 	}
-	err = filepath.WalkDir(constant.BinDir, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		fileExt := filepath.Ext(path)
-		if !d.IsDir() && fileExt == ext {
-			if err := os.Remove(path); err != nil {
-				return fmt.Errorf("failed to delete file: %s, error: %v", path, err)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		logrus.Errorf("error during file deletion: %v", err)
-		vo.Fail("delete file failed", c)
+	// Uploads are drafts. Never unlink a live certificate or rollback target.
+	dir, err := filepath.Abs(filepath.Join(constant.BinDir, "tls-uploads"))
+	if err != nil || os.MkdirAll(dir, 0700) != nil {
+		vo.Fail("certificate storage unavailable", c)
 		return
 	}
-
-	wd, err := os.Getwd()
+	src, err := file.Open()
 	if err != nil {
-		vo.Fail(constant.SysError, c)
-		return
-	}
-	safeFilename := filepath.Base(file.Filename)
-	certPath := filepath.Join(wd, constant.BinDir, safeFilename)
-
-	if err := c.SaveUploadedFile(file, certPath); err != nil {
 		vo.Fail("file upload failed", c)
 		return
 	}
-	vo.Success(certPath, c)
+	defer src.Close()
+	dst, err := os.CreateTemp(dir, "upload-*"+ext)
+	if err != nil {
+		vo.Fail("certificate storage unavailable", c)
+		return
+	}
+	n, err := io.Copy(dst, src)
+	if closeErr := dst.Close(); err != nil || closeErr != nil || n == 0 || n != file.Size {
+		_ = os.Remove(dst.Name())
+		vo.Fail("file upload failed", c)
+		return
+	}
+	vo.Success(dst.Name(), c)
 }

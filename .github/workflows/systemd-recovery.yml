@@ -25,6 +25,7 @@ jobs:
           - { state: trc, baseline: bft-v1.0.3 }
           - { state: trc, baseline: bft-v2.1.0 }
           - { state: fresh, baseline: bft-core }
+          - { state: fresh, baseline: bft-local }
     steps:
       - name: Require a real systemd VM
         run: |
@@ -107,6 +108,15 @@ jobs:
           node-version-file: frontend/package.json
           package-manager-cache: false
 
+      - name: Prepare local Exit on the disposable runner
+        if: matrix.baseline == 'bft-local'
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sudo -n apt-get update -qq
+          sudo -n apt-get install -y --no-install-recommends iproute2 nftables wireguard-tools
+          sudo -n sysctl -qw net.ipv4.ip_forward=1
+          echo "BFT_TEST_LOCAL_EXIT=1" >> "$GITHUB_ENV"
+
       - name: Exercise fresh installation and first authenticated transfer
         if: matrix.state == 'fresh'
-        run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" bash scripts/test-bft-fresh-install.sh "$RUNNER_TEMP/hui-recovery-artifacts" "$(command -v node)"
+        run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true BFT_TEST_LOCAL_EXIT="${BFT_TEST_LOCAL_EXIT:-0}" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" bash scripts/test-bft-fresh-install.sh "$RUNNER_TEMP/hui-recovery-artifacts" "$(command -v node)"

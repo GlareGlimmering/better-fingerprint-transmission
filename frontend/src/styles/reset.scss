@@ -32,6 +32,15 @@ body {
   text-rendering: optimizelegibility;
 }
 
+button, input, textarea, select {
+  font-family: var(--hui-font-sans);
+}
+
+code, pre, kbd, .hui-copy-value input {
+  font-family: var(--hui-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 a {
   color: inherit;
   text-decoration: inherit;

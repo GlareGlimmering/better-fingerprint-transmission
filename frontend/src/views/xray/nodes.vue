@@ -32,6 +32,7 @@
 </template>
 
 <script setup lang="ts">
+import { useRoute } from "vue-router";
 import { beginXrayInstallApi, getXrayInstallStatusApi, type XrayInstallResult } from "@/api/xray";
 import FixedUDPRelays from "./fixed-udp-relays.vue";
 import LocalExitPeers from "./local-exit-peers.vue";
@@ -39,6 +40,7 @@ import OutboundRuntime from "./runtime.vue";
 
 const StandardRoutes = defineAsyncComponent(() => import("./index.vue"));
 const activeLane = ref("standard");
+if (useRoute().query.lane === "strict") activeLane.value = "strict";
 const installResult = ref<XrayInstallResult | null>(null);
 const installRequested = ref(false);
 const installStatusKnown = ref(false);

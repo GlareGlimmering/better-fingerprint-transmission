@@ -23,6 +23,7 @@ import (
 	"time"
 
 	_ "github.com/glebarez/go-sqlite"
+	"h-ui/deploy"
 	"h-ui/model/constant"
 	"h-ui/util"
 )
@@ -85,16 +86,18 @@ type releaseAsset struct {
 }
 
 type snapshot struct {
-	Dir      string
-	Files    map[string]string
-	Metadata map[string]fileMetadata
-	Absent   []string
+	ExitActive *bool
+	Dir        string
+	Files      map[string]string
+	Metadata   map[string]fileMetadata
+	Absent     []string
 }
 
 type snapshotManifest struct {
-	Files    map[string]string       `json:"files"`
-	Metadata map[string]fileMetadata `json:"metadata"`
-	Absent   []string                `json:"absent"`
+	ExitActive *bool                   `json:"localExitActive,omitempty"`
+	Files      map[string]string       `json:"files"`
+	Metadata   map[string]fileMetadata `json:"metadata"`
+	Absent     []string                `json:"absent"`
 }
 
 type fileMetadata struct {
@@ -601,6 +604,64 @@ func expectedChecksum(path, asset string) (string, error) {
 	return "", fmt.Errorf("%s does not contain a valid checksum for %s", path, asset)
 }
 
+// Only include the sibling service if this installation owns its unit.
+func snapshotExit(opts Options, deps Dependencies, snap *snapshot) ([]string, error) {
+	unit := filepath.Join(filepath.Dir(opts.SystemdUnitPath), deploy.ExitService)
+	dir := filepath.Join(filepath.Dir(opts.StateDir), "bft-relay-exit")
+	info, err := os.Lstat(unit)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("unexpected local Exit unit type")
+	}
+	content, err := os.ReadFile(unit)
+	if err != nil {
+		return nil, err
+	}
+	if !deploy.ManagedExitUnit(string(content)) {
+		return nil, errors.New("cannot snapshot a customized local Exit unit")
+	}
+	state, err := uninstallServiceState(deploy.ExitService, func(args ...string) (string, error) {
+		out, err := deps.Command("systemctl", args...)
+		return string(out), err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if state["FragmentPath"] != unit || state["DropInPaths"] != "" || state["NeedDaemonReload"] != "no" || (state["ActiveState"] != "active" && state["ActiveState"] != "inactive") {
+		return nil, errors.New("local Exit unit is overridden, not loaded or changing state")
+	}
+	active := state["ActiveState"] == "active"
+	snap.ExitActive = &active
+	info, err = os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return nil, errors.New("missing or redirected local Exit state directory")
+	}
+	paths := []string{unit}
+	for _, name := range []string{"settings.json", "wireguard.key", "peers.json", "bin/wg"} {
+		path := filepath.Join(dir, name)
+		if err := checkUninstallPath(path, false); err != nil {
+			return nil, err
+		}
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) && (name == "peers.json" || name == "bin/wg") {
+			if name == "peers.json" {
+				snap.Absent = append(snap.Absent, path)
+			}
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("missing or unsafe local Exit file: %s", path)
+		}
+		paths = append(paths, path)
+	}
+	return paths, nil
+}
+
 func createSnapshot(opts Options, target string, deps Dependencies) (snapshot, error) {
 	root := filepath.Join(opts.StateDir, "backups")
 	name := "upgrade-" + deps.Now().UTC().Format("20060102T150405.000000000Z") + "-" + strings.TrimPrefix(target, "v")
@@ -632,16 +693,25 @@ func createSnapshot(opts Options, target string, deps Dependencies) (snapshot, e
 			return snapshot{}, fmt.Errorf("protect legacy HY2 configuration: %w", err)
 		}
 	}
+	exitPaths, err := snapshotExit(opts, deps, &snap)
+	if err != nil {
+		return snapshot{}, err
+	}
+	paths = append(paths, exitPaths...)
 	for index, source := range paths {
 		info, err := os.Stat(source)
 		if err == nil && !info.IsDir() {
 			destination := filepath.Join(dir, fmt.Sprintf("file-%d-%s", index, filepath.Base(source)))
-			if err := copyFile(source, destination, info.Mode().Perm()); err != nil {
+			mode := info.Mode().Perm()
+			if filepath.Dir(source) == filepath.Join(filepath.Dir(opts.StateDir), "bft-relay-exit") {
+				mode = 0600
+			}
+			if err := copyFile(source, destination, mode); err != nil {
 				return snapshot{}, err
 			}
 			snap.Files[source] = destination
 			uid, gid := fileOwnership(info)
-			snap.Metadata[source] = fileMetadata{Mode: uint32(info.Mode().Perm()), UID: uid, GID: gid}
+			snap.Metadata[source] = fileMetadata{Mode: uint32(mode), UID: uid, GID: gid}
 		} else if os.IsNotExist(err) {
 			snap.Absent = append(snap.Absent, source)
 		} else if err != nil {
@@ -667,7 +737,7 @@ func createSnapshot(opts Options, target string, deps Dependencies) (snapshot, e
 	} else {
 		return snapshot{}, fmt.Errorf("inspect SQLite database: %w", err)
 	}
-	manifest, err := json.MarshalIndent(snapshotManifest{Files: snap.Files, Metadata: snap.Metadata, Absent: snap.Absent}, "", "  ")
+	manifest, err := json.MarshalIndent(snapshotManifest{ExitActive: snap.ExitActive, Files: snap.Files, Metadata: snap.Metadata, Absent: snap.Absent}, "", "  ")
 	if err != nil {
 		return snapshot{}, err
 	}
@@ -811,6 +881,19 @@ func rollback(previous, binary string, wasActive bool, snap snapshot, opts Optio
 	}
 	if output, err := deps.Command("systemctl", "daemon-reload"); err != nil {
 		return fmt.Errorf("reload restored systemd unit: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	if snap.ExitActive != nil {
+		action := "stop"
+		if *snap.ExitActive {
+			action = "reload-or-restart"
+		}
+		if _, err := deps.Command("systemctl", action, deploy.ExitService); err != nil {
+			return fmt.Errorf("restore local Exit service: %w", err)
+		}
+		active, err := serviceState(deploy.ExitService, deps)
+		if err != nil || active != *snap.ExitActive {
+			return fmt.Errorf("local Exit failed to restore its previous state: %v", err)
+		}
 	}
 	if !wasActive {
 		_ = os.Remove(failed)

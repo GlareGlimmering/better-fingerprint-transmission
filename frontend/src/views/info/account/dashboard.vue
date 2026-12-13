@@ -69,7 +69,7 @@
         <header class="hui-surface-heading">
           <div>
             <h2>{{ $t("dashboard.trafficRanking") }}</h2>
-            <p>{{ $t("dashboard.trafficRankingTip") }}</p>
+            <p>{{ $t("dashboard.trafficRankingTip") }} <span v-if="state.trafficUpdatedAt">· {{ $t("dashboard.lastUpdated") }} {{ timestampToCompactDateTime(state.trafficUpdatedAt) }}</span></p>
           </div>
           <el-button link @click="viewAllUsers">
             {{ $t("dashboard.viewAllUsers") }} <el-icon class="el-icon--right"><ArrowRight /></el-icon>
@@ -158,6 +158,7 @@ const state = reactive({
   systemError: "",
   trafficError: "",
   lastUpdatedAt: 0,
+  trafficUpdatedAt: 0,
 });
 
 const {
@@ -236,7 +237,7 @@ const refreshTraffic = async () => {
     if (componentActive) {
       Object.assign(state.trafficMonitor, data);
       state.trafficError = "";
-      state.lastUpdatedAt = Date.now();
+      state.trafficUpdatedAt = Date.now();
     }
   } catch (_error) {
     if (componentActive) state.trafficError = t("dashboard.trafficLoadFailed");

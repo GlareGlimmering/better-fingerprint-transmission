@@ -86,6 +86,7 @@
       width="min(42rem, calc(100% - 2rem))" align-center class="hui-dialog" append-to-body destroy-on-close
       :close-on-click-modal="!loading" :close-on-press-escape="!loading" :show-close="!loading" @closed="clearEditorCredentials">
       <el-form ref="editorRef" :model="editor" :rules="rules" :disabled="loading || installLocked" label-position="top">
+        <p class="field-help" v-if="editingId">{{ impact(settings.outbounds.find(v => v.id === editingId)?.name || "") }}</p>
         <div class="form-section-title">{{ $t("xray.basicFields") }}</div>
         <el-form-item :label="$t('xray.protocol')" prop="protocol"><el-select v-model="editor.protocol" :disabled="!!editingId" class="full-width"><el-option label="HY2" value="hy2" /><el-option label="VLESS" value="vless" :disabled="!adapterAvailable" /><el-option label="HTTP Proxy" value="http" :disabled="!adapterAvailable" /><el-option label="SOCKS5 Proxy" value="socks5" /></el-select><div class="field-help">{{ $t(editor.protocol === "hy2" ? "xray.hy2.protocol" : `xray.protocolHelp.${editor.protocol}`) }}</div><div v-if="!adapterAvailable" class="field-help">{{ $t("xray.installRequiredForAdapters") }}</div></el-form-item>
         <el-form-item :label="$t('xray.name')" prop="name"><el-input v-model="editor.name" maxlength="64" show-word-limit /><div class="field-help">{{ $t("xray.nameHelp") }}</div></el-form-item>
@@ -144,7 +145,7 @@ import { confirmDelete } from "@/utils/confirm-delete";
 import { useWindowSize } from "@vueuse/core";
 import { ElMessage, FormInstance, FormRules, UploadFile } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { applyXrayApi, getXraySettingsApi, getXrayStatusApi, importXrayCAApi, saveXrayDraftApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
+import { saveAppliedNodesApi, getXraySettingsApi, getXrayStatusApi, importXrayCAApi, testXrayOutboundApi, uploadXrayCAApi } from "@/api/xray";
 import type { XrayOutbound, XraySettings, XrayStatus, XrayTestResult } from "@/api/xray/types";
 import RouteIcon from "@/components/RouteIcon.vue";
 import { needsXrayRuntime, parseHY2Credentials, validateOutboundEditor } from "./outbound-form";
@@ -249,8 +250,12 @@ const saveEditor = async () => {
     editorError.value = status.lastApplyError || (error instanceof Error ? error.message : t("hysteria.configNotConfirmed"));
   }
 };
-const removeOutbound = async (outbound: XrayOutbound) => { if (!await confirmDelete(t, t("common.delete"), outbound.name)) return; if (props.installLocked || loading.value) return; const index = settings.outbounds.findIndex(item => item.id === outbound.id); if (index < 0) return; const before = settings.outbounds.map(item => ({ ...item })); settings.outbounds.splice(index, 1); dirty.value = true; try { await saveAndApply(); } catch (error) { try { await saveXrayDraftApi({ ...settings, outbounds: before }); await load(); } catch { await load(); } ElMessage.error(error instanceof Error ? error.message : t("hysteria.configNotConfirmed")); } };
-const saveAndApply = async () => { loading.value = true; try { await saveXrayDraftApi(settings); await applyXrayApi(); dirty.value = false; ElMessage.success(t("xray.applied")); await load(); } catch (error) { dirty.value = true; await refreshStatus(); throw error; } finally { loading.value = false; } };
+const impact = (name: string) => {
+  const users = settings.bindings?.[name.toLowerCase()] ?? [];
+  return t("xray.impact", {count:users.length, users:users.join(", ") || "—"}) + " " + t("xray.restartImpact");
+};
+const removeOutbound = async (outbound: XrayOutbound) => { if (!await confirmDelete(t, t("common.delete"), outbound.name, impact(outbound.name))) return; if (props.installLocked || loading.value) return; const index = settings.outbounds.findIndex(item => item.id === outbound.id); if (index < 0) return; const before = settings.outbounds.map(item => ({ ...item })); settings.outbounds.splice(index, 1); dirty.value = true; try { await saveAndApply(); } catch (error) { settings.outbounds = before; ElMessage.error(error instanceof Error ? error.message : t("hysteria.configNotConfirmed")); } };
+const saveAndApply = async () => { loading.value = true; try { await saveAppliedNodesApi(settings); dirty.value = false; ElMessage.success(t("xray.applied")); await load().catch(() => { dirty.value = true; }); } catch (error) { dirty.value = true; await refreshStatus().catch(() => {}); throw error; } finally { loading.value = false; } };
 const testOutbound = async (outbound: XrayOutbound) => {
   if (props.installLocked || loading.value) return;
   testing[outbound.id] = true;

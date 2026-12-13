@@ -6,6 +6,68 @@ Use a dedicated Linux AMD64 systemd host and the latest stable installation comm
 
 The CLI is `bft`. The panel service is `h-ui.service`, with files under `/usr/local/h-ui`. The database is under `/usr/local/h-ui/data`. Managed service state and upgrade backups are under `/var/lib/h-ui`. Restrict access to backups and client profile URLs. Avoid caching responses or logging complete profile URLs at intermediaries.
 
+## Optional local Exit
+
+Use this only on a dedicated Relay that also provides a local WireGuard Exit.
+Standard and remote routes do not require it. Check that the installer lists
+`--with-local-exit` or that the installed panel lists `bft setup-local-exit`.
+The published TRC.5 installer does not include this option.
+
+On Ubuntu, install the required tools and check the network prerequisites:
+
+```bash
+sudo apt-get update &&
+sudo apt-get install -y --no-install-recommends iproute2 nftables wireguard-tools
+ip -4 route show default
+sysctl net.ipv4.ip_forward
+```
+
+Use one IPv4 uplink, a kernel with WireGuard support, an unused
+`10.77.0.0/24` network and UDP 51821 available locally. New Peers use
+independent local ports in 51822–51949. Do not expose these ports on WAN.
+Review the host firewall before enabling IPv4 forwarding. On a dedicated
+host where forwarding is appropriate and not already persistent, run:
+
+```bash
+printf 'net.ipv4.ip_forward = 1\n' | sudo tee /etc/sysctl.d/90-bft-local-exit.conf &&
+sudo sysctl -p /etc/sysctl.d/90-bft-local-exit.conf
+```
+
+This host-wide setting is operator managed. The installer and uninstaller
+leave it unchanged. On a fresh system, use the verified installer from the
+same release as the target and supply the exact release tag:
+
+```bash
+sudo bash bft-install.sh --version "${BFT_VERSION:?select the matching release tag}" --with-local-exit
+```
+
+On an existing installation with the setup command, including a panel
+whose optional service failed to start, run:
+
+```bash
+sudo bft setup-local-exit --check &&
+sudo bft setup-local-exit &&
+sudo systemctl is-active bft-relay-exit.service
+```
+
+The check does not create interfaces. Setup enables the unit at boot and
+starts it. It preserves existing Peer identities. Review custom units or
+partial state manually. Do not discard the keys. If startup fails inspect
+`sudo journalctl -u bft-relay-exit.service -n 30`. Verify the service again
+after reboot and after changing firewall policy.
+
+Open **Outbound Nodes → Local BFT Exit**. A clean installation has zero
+Peers. Add a Local public key and private device IPv4 addresses, bind a
+dedicated account, then copy **BFT Exit IP:Port** and **BFT Exit setup**
+into Local. Verify a recent WireGuard handshake and a real transfer.
+
+For maintenance, protect the complete `/var/lib/bft-relay-exit` directory
+and `/etc/systemd/system/bft-relay-exit.service` alongside the panel backup.
+The managed upgrade snapshot includes the unit, settings, WireGuard key,
+Peer identities, optional bundled wg executable and active state. Avoid
+editing Peers during an upgrade. Restore matching files and binaries together.
+Older builds cannot read independent Peer identities.
+
 ## Administration
 
 ```sh

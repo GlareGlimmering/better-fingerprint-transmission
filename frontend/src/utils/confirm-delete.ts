@@ -3,10 +3,11 @@ import { ElMessageBox } from "element-plus";
 export async function confirmDelete(
   t: (key: string, named: Record<string, string>) => string,
   label: string,
-  name: string
+  name: string,
+  impact = ""
 ): Promise<boolean> {
   try {
-    await ElMessageBox.confirm(t("xray.deleteConfirm", { name }), label, {
+    await ElMessageBox.confirm(t("xray.deleteConfirm", { name }) + (impact ? " " + impact : ""), label, {
       customClass: "hui-delete-confirm",
       confirmButtonClass: "hui-delete-button",
       confirmButtonText: label,

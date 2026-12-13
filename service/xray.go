@@ -85,7 +85,7 @@ var xrayCommand = func(name string, args ...string) ([]byte, error) {
 	return exec.Command(name, args...).CombinedOutput()
 }
 var xrayRuntimeFactory = func() xrayRuntime { return systemdXrayRuntime{} }
-var applyManagedHysteria2Config = ApplyHysteria2Config
+var applyManagedHysteria2Config = saveHysteria2OutboundChange
 
 func GetXraySettings() (vo.XraySettingsVo, error) {
 	settings, err := loadXraySettings(constant.XrayDraftConfig)
@@ -108,6 +108,40 @@ func ManagedXrayKernelRequired() (bool, error) {
 func SaveXrayDraft(input bo.XraySettings) error {
 	xrayOperationMutex.Lock()
 	defer xrayOperationMutex.Unlock()
+	return saveDraftLocked(input, false)
+}
+
+func AppliedNodes() (vo.XraySettingsVo, error) {
+	xrayOperationMutex.Lock()
+	defer xrayOperationMutex.Unlock()
+	settings, err := loadXraySettings(constant.XrayActiveConfig)
+	if err != nil {
+		return vo.XraySettingsVo{}, err
+	}
+	view := maskedXraySettings(settings)
+	view.Bindings, err = routeBindings()
+	return view, err
+}
+
+func SaveAndApplyNodes(input bo.XraySettings) error {
+	xrayOperationMutex.Lock()
+	defer xrayOperationMutex.Unlock()
+	prior, err := dao.GetConfig("key = ?", constant.XrayDraftConfig)
+	if err != nil {
+		return err
+	}
+	if err = saveDraftLocked(input, true); err != nil {
+		return err
+	}
+	if err = applyDraftLocked(); err != nil {
+		if restore := dao.UpdateConfig([]string{constant.XrayDraftConfig}, map[string]interface{}{"value": prior.Value}); restore != nil {
+			return fmt.Errorf("%w; restore outbound draft: %v", err, restore)
+		}
+	}
+	return err
+}
+
+func saveDraftLocked(input bo.XraySettings, fromApplied bool) error {
 	input = normalizeXraySettings(input)
 	current, err := loadXraySettings(constant.XrayDraftConfig)
 	if err != nil {
@@ -116,6 +150,9 @@ func SaveXrayDraft(input bo.XraySettings) error {
 	active, err := loadXraySettings(constant.XrayActiveConfig)
 	if err != nil {
 		return err
+	}
+	if fromApplied {
+		current = active
 	}
 	currentByID := make(map[string]bo.XrayManagedOutbound, len(current.Outbounds))
 	// A failed deletion can restore a masked UI row after it has disappeared
@@ -598,6 +635,10 @@ func XrayCAStatus() vo.XrayCAStatusVo {
 func ApplyXrayDraft() error {
 	xrayOperationMutex.Lock()
 	defer xrayOperationMutex.Unlock()
+	return applyDraftLocked()
+}
+
+func applyDraftLocked() error {
 
 	settings, err := loadXraySettings(constant.XrayDraftConfig)
 	if err != nil {
@@ -635,11 +676,15 @@ func ApplyXrayDraft() error {
 	wasRunning := xrayRuntimeFactory().IsRunning()
 	err = applyXrayConfiguration(settings, data, managedXrayPaths, xrayRuntimeFactory())
 	if err == nil {
-		hy2Config, configErr := GetHysteria2Config()
-		if configErr == nil {
-			hy2Config = pruneRetiredManagedOutbounds(hy2Config, previous, settings)
-			configErr = applyManagedHysteria2Config(hy2Config)
-		}
+		configErr := runHysteria2Lifecycle(func() error {
+			hysteria2ConfigApplyMutex.Lock()
+			defer hysteria2ConfigApplyMutex.Unlock()
+			cfg, err := GetHysteria2Config()
+			if err != nil {
+				return err
+			}
+			return applyManagedHysteria2Config(pruneRetiredManagedOutbounds(cfg, previous, settings))
+		})
 		if configErr != nil {
 			if previousErr != nil {
 				err = fmt.Errorf("apply managed Hysteria2 mappings: %v; no previous Xray snapshot is available for rollback", configErr)

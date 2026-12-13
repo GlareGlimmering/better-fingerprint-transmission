@@ -482,9 +482,11 @@ const uploadCertFile = async (params: UploadRequestOptions) => {
       !params.file.name.endsWith(".key")
     ) {
       ElMessage.error("file format not supported");
+      return;
     }
     if (params.file.size > 1024 * 1024) {
       ElMessage.error("the file is too big");
+      return;
     }
     let formData = new FormData();
     formData.append("file", params.file);

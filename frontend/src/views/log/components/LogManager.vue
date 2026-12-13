@@ -292,7 +292,7 @@ pre {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: "IBM Plex Mono", Consolas, Menlo, monospace;
+  font-family: var(--hui-font-mono);
   font-size: 13px;
   line-height: 1.55;
 }

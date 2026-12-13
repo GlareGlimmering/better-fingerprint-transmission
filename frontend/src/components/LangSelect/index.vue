@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import SvgIcon from "@/components/SvgIcon/index.vue";
 import { useAppStore } from "@/store/modules/app";
 
 const appStore = useAppStore();
@@ -20,9 +19,12 @@ function handleLanguageChange(lang: string) {
 
 <template>
   <el-dropdown trigger="click" @command="handleLanguageChange">
-    <button type="button" class="language-trigger" :aria-label="$t('navbar.language')">
-      <svg-icon icon-class="language" size="18px" />
-      <span class="language-label">{{ $t("navbar.language") }}</span>
+    <button type="button" class="language-trigger" :title="$t('navbar.language')" :aria-label="$t('navbar.language')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" />
+        <ellipse cx="12" cy="12" rx="4.25" ry="9.5" />
+        <path d="M2.5 12h19" />
+      </svg>
     </button>
     <template #dropdown>
       <el-dropdown-menu>
@@ -42,8 +44,8 @@ function handleLanguageChange(lang: string) {
 .language-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding-inline: 8px;
+  justify-content: center;
+  width: 38px;
   height: 38px;
   border-radius: var(--hui-radius-sm);
   background: transparent;
@@ -55,7 +57,4 @@ function handleLanguageChange(lang: string) {
   background: var(--hui-hover, var(--el-fill-color-light));
 }
 .language-check { width: 1.4em; color: var(--hui-accent-ink); }
-@media (width <= 600px) {
-  .language-label { display: none; }
-}
 </style>

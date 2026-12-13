@@ -213,3 +213,36 @@ func TestEmptyNodeApplyStopsXrayAndRollsBackOnHY2Failure(t *testing.T) {
 		})
 	}
 }
+
+func TestSaveAndApplyBeforeFirstTLSAndFailureRestoresDraft(t *testing.T) {
+	setupSubscriptionTestDatabase(t)
+	if err := dao.UpdateConfig([]string{constant.Hysteria2Config}, map[string]interface{}{"value": ""}); err != nil {
+		t.Fatal(err)
+	}
+	oldPaths, oldFactory, oldApply := managedXrayPaths, xrayRuntimeFactory, applyManagedHysteria2Config
+	t.Cleanup(func() {
+		managedXrayPaths, xrayRuntimeFactory, applyManagedHysteria2Config = oldPaths, oldFactory, oldApply
+	})
+	managedXrayPaths = testXrayPaths(t.TempDir())
+	runtime := &fakeXrayRuntime{}
+	xrayRuntimeFactory = func() xrayRuntime { return runtime }
+	settings := bo.DefaultXraySettings()
+	settings.Outbounds = []bo.XrayManagedOutbound{{ID: "node", Protocol: "socks5", Name: "BeforeTLS", Address: "192.0.2.1", Port: 1080, Enabled: true}}
+	if err := SaveAndApplyNodes(settings); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := GetHysteria2Config()
+	if err != nil || cfg.Listen != nil || len(cfg.Outbounds) == 0 {
+		t.Fatalf("unexpected draft %v", err)
+	}
+	applyManagedHysteria2Config = func(bo.Hysteria2ServerConfig) error { return errors.New("injected mapping failure") }
+	if err := SaveAndApplyNodes(bo.DefaultXraySettings()); err == nil {
+		t.Fatal("expected failure")
+	}
+	for _, k := range []string{constant.XrayActiveConfig, constant.XrayDraftConfig} {
+		got, err := loadXraySettings(k)
+		if err != nil || len(got.Outbounds) != 1 || got.Outbounds[0].Name != "BeforeTLS" {
+			t.Fatalf("lost %s: %v", k, err)
+		}
+	}
+}

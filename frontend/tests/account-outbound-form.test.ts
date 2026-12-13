@@ -25,7 +25,7 @@ test("account dialog always renders the outbound field", () => {
   );
   assert.match(component, /getAccountOutboundOptionsApi/);
   assert.doesNotMatch(component, /getXraySettingsApi|getHysteria2ConfigApi/);
-  assert.match(component, /router\.push\(\{ name: "XrayOutbound" \}\)/);
+  assert.match(component, /router\.resolve\(\{ name: "XrayOutbound", query: \{ lane: relayAccount\.value \? "strict" : "standard"/);
 });
 
 test("edit form preserves an existing account binding", () => {
@@ -105,7 +105,7 @@ test("new accounts can discover WireGuard relays before configuring an outbound"
   assert.doesNotMatch(account, /relayOptionsAvailable/);
   assert.match(account, /relayAccount && outboundFormState\.noOptions && !outboundOptionsLoading && !outboundOptionsFailed/);
   assert.match(account, /account\.relayOutboundMissing[\s\S]*?@click="openHysteriaSettings"/);
-  assert.match(account, /router\.push\(\{ name: "XrayOutbound" \}\)/);
+  assert.match(account, /router\.resolve\(\{ name: "XrayOutbound", query: \{ lane: relayAccount\.value \? "strict" : "standard"/);
   assert.match(account, /:disabled="accountSaving[^"]*\|\| !relayBindingReady"/);
   assert.match(account, /if \(!relayBindingReady\.value\)/);
   assert.match(hysteria, /watch\(\(\) => route\.query\.section/);

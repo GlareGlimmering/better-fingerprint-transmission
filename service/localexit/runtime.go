@@ -47,7 +47,7 @@ func RunSystem(action string) error {
 	if err != nil {
 		return err
 	}
-	if err := preflightNetwork(pool, peers, hasLink); err != nil {
+	if err := preflightNetwork(pool, peers); err != nil {
 		return err
 	}
 	if err := applyNetwork(settings, pool, peers, wgConfig, hasLink, hasTable); err != nil {
@@ -78,28 +78,41 @@ func networkCommand(input, program string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-func detectResources() (bool, bool, error) {
+func ownedLinks() (map[string]bool, error) {
 	out, err := networkCommand("", "ip", "-j", "link", "show")
 	if err != nil {
-		return false, false, err
+		return nil, err
 	}
 	var links []struct {
 		Name  string `json:"ifname"`
 		Alias string `json:"ifalias"`
 	}
 	if err := json.Unmarshal(out, &links); err != nil {
-		return false, false, err
+		return nil, err
 	}
-	hasLink := false
+	owned := map[string]bool{}
+	names := map[string]bool{Device: true}
+	for slot := 1; slot <= MaxSlot; slot++ {
+		names[Peer{slot: slot}.device()] = true
+	}
 	for _, link := range links {
-		if link.Name == Device {
+		if names[link.Name] {
 			if link.Alias != owner {
-				return false, false, errors.New("local Exit network interface already belongs to another service")
+				return nil, errors.New("local Exit network interface already belongs to another service")
 			}
-			hasLink = true
+			owned[link.Name] = true
 		}
 	}
-	out, err = networkCommand("", "nft", "list", "tables")
+	return owned, nil
+}
+
+func detectResources() (bool, bool, error) {
+	owned, err := ownedLinks()
+	if err != nil {
+		return false, false, err
+	}
+	hasLink := len(owned) > 0
+	out, err := networkCommand("", "nft", "list", "tables")
 	if err != nil {
 		return false, false, err
 	}
@@ -162,7 +175,7 @@ func loadNetwork() (Settings, netip.Prefix, []Peer, string, error) {
 		if err != nil {
 			return settings, pool, nil, "", err
 		}
-		if !peer.Disabled {
+		if !peer.Disabled && peer.slot == 0 {
 			sources := append([]string{peer.TunnelIPv4 + "/32"}, clean.Sources...)
 			fmt.Fprintf(&wg, "\n[Peer]\nPublicKey = %s\nAllowedIPs = %s\n", clean.PublicKey, strings.Join(sources, ", "))
 		}
@@ -170,13 +183,20 @@ func loadNetwork() (Settings, netip.Prefix, []Peer, string, error) {
 	return settings, pool, peers, wg.String(), nil
 }
 
-func preflightNetwork(pool netip.Prefix, peers []Peer, hasLink bool) error {
+func preflightNetwork(pool netip.Prefix, peers []Peer) error {
 	forward, err := os.ReadFile("/proc/sys/net/ipv4/ip_forward")
 	if err != nil || strings.TrimSpace(string(forward)) != "1" {
-		return errors.New("IPv4 forwarding is disabled on the local Exit host")
+		return errors.New("local Exit requires net.ipv4.ip_forward=1. Review host forwarding policy before enabling it")
 	}
-	if !hasLink {
-		out, err := networkCommand("", "ss", "-Huln", "sport", "=", fmt.Sprint(Port))
+	owned, err := ownedLinks()
+	if err != nil {
+		return err
+	}
+	for _, peer := range append([]Peer{{}}, peers...) {
+		if peer.Disabled || owned[peer.device()] {
+			continue
+		}
+		out, err := networkCommand("", "ss", "-Huln", "sport", "=", fmt.Sprint(Port+peer.slot))
 		if err != nil {
 			return err
 		}
@@ -188,13 +208,14 @@ func preflightNetwork(pool netip.Prefix, peers []Peer, hasLink bool) error {
 }
 
 func applyNetwork(settings Settings, pool netip.Prefix, peers []Peer, wgConfig string, hasLink, hasTable bool) error {
-	if _, err := networkCommand(firewall(settings.WAN, hasTable), "nft", "-f", "-"); err != nil {
-		return err
-	}
+	// Close old sockets before removing their input filters.
 	if hasLink {
 		if err := removeNetwork(true, false); err != nil {
 			return err
 		}
+	}
+	if _, err := networkCommand(firewall(settings.WAN, hasTable, peers), "nft", "-f", "-"); err != nil {
+		return err
 	}
 	if _, err := networkCommand("", "ip", "link", "add", "dev", Device, "type", "wireguard"); err != nil {
 		return err
@@ -215,8 +236,26 @@ func applyNetwork(settings Settings, pool netip.Prefix, peers []Peer, wgConfig s
 		if peer.Disabled {
 			continue
 		}
+		if peer.slot != 0 {
+			dev := peer.device()
+			if _, err := networkCommand("", "ip", "link", "add", "dev", dev, "type", "wireguard"); err != nil {
+				return err
+			}
+			if _, err := networkCommand("", "ip", "link", "set", "dev", dev, "alias", owner); err != nil {
+				_, cleanup := networkCommand("", "ip", "link", "delete", "dev", dev)
+				return errors.Join(err, cleanup)
+			}
+			allowed := append([]string{peer.TunnelIPv4 + "/32"}, peer.Sources...)
+			conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\n[Peer]\nPublicKey = %s\nAllowedIPs = %s\n", peer.secret, Port+peer.slot, peer.PublicKey, strings.Join(allowed, ", "))
+			if _, err := networkCommand(conf, "wg", "setconf", dev, "/dev/stdin"); err != nil {
+				return err
+			}
+			if _, err := networkCommand("", "ip", "link", "set", "dev", dev, "up"); err != nil {
+				return err
+			}
+		}
 		for _, source := range peerRoutes(pool, peer) {
-			if _, err := networkCommand("", "ip", "route", "add", source, "dev", Device); err != nil {
+			if _, err := networkCommand("", "ip", "route", "add", source, "dev", peer.device()); err != nil {
 				return err
 			}
 		}
@@ -248,8 +287,12 @@ func checkRoutes(pool netip.Prefix, peers []Peer) error {
 			}
 		}
 	}
+	owned, err := ownedLinks()
+	if err != nil {
+		return err
+	}
 	for _, route := range routes {
-		if route.Destination == "default" || route.Device == Device {
+		if route.Destination == "default" || owned[route.Device] {
 			continue
 		}
 		destination, err := netip.ParsePrefix(route.Destination)
@@ -267,7 +310,17 @@ func checkRoutes(pool netip.Prefix, peers []Peer) error {
 	return nil
 }
 
-func firewall(wan string, existing bool) string {
+func firewall(wan string, existing bool, peers []Peer) string {
+	ports := []string{fmt.Sprint(Port)}
+	devices := []string{fmt.Sprintf("%q", Device)}
+	for _, p := range peers {
+		if p.slot != 0 && !p.Disabled {
+			ports = append(ports, fmt.Sprint(Port+p.slot))
+			devices = append(devices, fmt.Sprintf("%q", p.device()))
+		}
+	}
+	portSet := "{ " + strings.Join(ports, ", ") + " }"
+	devSet := "{ " + strings.Join(devices, ", ") + " }"
 	var b strings.Builder
 	if existing {
 		fmt.Fprintf(&b, "delete table inet %s\n", table)
@@ -276,31 +329,37 @@ func firewall(wan string, existing bool) string {
   comment %q
   chain ingress {
     type filter hook input priority -10; policy accept;
-    iifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 udp dport %d counter accept
-    udp dport %d counter drop
-    iifname %q drop
+    iifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 udp dport %s counter accept
+    udp dport %s counter drop
+    iifname %s drop
   }
   chain forward {
     type filter hook forward priority -10; policy accept;
-    iifname %q ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop
-    iifname %q oifname %q meta nfproto ipv4 accept
-    iifname %q drop
-    iifname %q oifname %q meta nfproto ipv4 ct state established,related accept
-    oifname %q drop
+    iifname %s ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop
+    iifname %s oifname %q meta nfproto ipv4 accept
+    iifname %s drop
+    iifname %q oifname %s meta nfproto ipv4 ct state established,related accept
+    oifname %s drop
   }
   chain egress {
     type nat hook postrouting priority srcnat; policy accept;
-    iifname %q oifname %q meta nfproto ipv4 masquerade
+    iifname %s oifname %q meta nfproto ipv4 masquerade
   }
 }
-`, table, owner, Port, Port, Device, Device, Device, wan, Device, wan, Device, Device, Device, wan)
+`, table, owner, portSet, portSet, devSet, devSet, devSet, wan, devSet, wan, devSet, devSet, devSet, wan)
 	return b.String()
 }
 
 func removeNetwork(hasLink, hasTable bool) error {
 	if hasLink {
-		if _, err := networkCommand("", "ip", "link", "delete", "dev", Device); err != nil {
+		owned, err := ownedLinks()
+		if err != nil {
 			return err
+		}
+		for name := range owned {
+			if _, err := networkCommand("", "ip", "link", "delete", "dev", name); err != nil {
+				return err
+			}
 		}
 	}
 	if hasTable {
@@ -313,7 +372,7 @@ func removeNetwork(hasLink, hasTable bool) error {
 // Legacy peers remain reachable through the connected subnet. Randomly
 // assigned peers outside it need an explicit IPv4 host route.
 func peerRoutes(pool netip.Prefix, peer Peer) []string {
-	if pool.Contains(netipAddr(peer.TunnelIPv4)) {
+	if peer.slot == 0 && pool.Contains(netipAddr(peer.TunnelIPv4)) {
 		return peer.Sources
 	}
 	return append([]string{peer.TunnelIPv4 + "/32"}, peer.Sources...)

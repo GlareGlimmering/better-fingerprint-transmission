@@ -252,13 +252,22 @@
             clearable
             style="width: 100%"
           >
+            <template v-if="relayAccount && outboundIcon(dataForm.outbound)" #prefix>
+              <RouteIcon :kind="outboundIcon(dataForm.outbound)" />
+            </template>
             <el-option
               v-for="item in outboundFormState.options"
               :key="item.name.toLowerCase()"
-              :label="`${item.label || item.name} (${item.type.toUpperCase()})`"
+              :label="optionLabel(item)"
               :value="item.name"
-            />
+            >
+              <RouteIcon v-if="relayAccount" :kind="outboundIcon(item.name)" />
+              {{ optionLabel(item) }}
+            </el-option>
           </el-select>
+          <p v-if="drawerAccount && (drawerAccount.outbound || '') !== dataForm.outbound" class="form-tip">
+            {{ drawerAccount.username }} · {{ t("xray.restartImpact") }}
+          </p>
           <div v-if="outboundFormState.admin" class="form-tip">
             {{ $t("account.outboundAdminOnly") }}
           </div>
@@ -714,6 +723,12 @@ const outboundIcons = computed(() => new Map(
   ] as const)
 ));
 const outboundIcon = (name?: string) => outboundIcons.value.get(name?.toLowerCase() ?? "");
+const optionLabel = (item: AccountOutboundOption) => {
+  const kind = item.type === "udprelay"
+    ? t(item.source === "local_exit" ? "xray.localExitTab" : "xray.relayTitle")
+    : item.type.toUpperCase();
+  return `${item.label || item.name} (${kind})`;
+};
 const ordinaryOutboundOptions = computed(() => buildAccountOutboundFormState(state.outboundOptions, "user").options);
 const changeAccountKind = () => {
   state.dataForm.outbound = relayAccount.value ? "" : (drawerAccount.value?.outbound ?? "");
@@ -800,8 +815,8 @@ const loadOutboundOptions = (): Promise<void> => {
 const refreshOutboundOptions = (visible: boolean) => { if (visible) void loadOutboundOptions(); };
 
 const openHysteriaSettings = () => {
-  closeDialog();
-  router.push({ name: "XrayOutbound" });
+  const url = router.resolve({ name: "XrayOutbound", query: { lane: relayAccount.value ? "strict" : "standard" } });
+  window.open(url.href, "_blank", "noopener,noreferrer");
 };
 
 const loadRoutingStatus = async () => {

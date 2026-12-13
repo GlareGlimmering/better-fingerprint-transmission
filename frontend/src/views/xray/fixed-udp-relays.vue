@@ -16,24 +16,40 @@
     </el-alert>
     <el-alert v-else-if="inventory && !inventory.supported" type="info" :closable="false" :title="$t('xray.relayUnsupported')" />
     <el-alert v-if="!visible && saveError" type="error" :closable="false" :title="saveError" />
+    <section v-if="inventory" class="relay-address">
+      <div>
+        <h3>{{ t("xray.relayIP") }}</h3>
+        <p>{{ t("xray.forExit") }}</p>
+      </div>
+      <button v-if="inventory.relayIP" type="button" class="relay-copy"
+        :aria-label="t('common.copy') + ' ' + inventory.relayIP" @click="copyTarget(inventory.relayIP)">
+        <code>{{ inventory.relayIP }}</code><i-ep-copy-document />
+      </button>
+      <span v-else>{{ t("xray.noRelayIP") }}</span>
+    </section>
+    <p class="hui-section-description">{{ t("xray.noHandshake") }}</p>
     <p class="relay-field-note">{{ $t("xray.relayTunnelSource") }}</p>
-    <el-table v-loading="loading && !inventory" :data="inventory?.relays ?? []" class="hui-table" :empty-text="$t('xray.relayEmpty')">
+    <el-table v-loading="loading && !inventory" :data="inventory?.relays ?? []" class="hui-table remote-table" :empty-text="$t('xray.relayEmpty')">
       <el-table-column prop="name" :label="$t('xray.name')" min-width="120">
         <template #default="{ row }"><el-button link type="primary" :disabled="saving" @click="openEditor(row)"><RouteIcon kind="relay" />{{ row.name }}</el-button></template>
       </el-table-column>
-      <el-table-column label="BFT Exit IP:Port / Domain:Port" min-width="230">
+      <el-table-column label="BFT Exit IP:Port / Domain:Port" min-width="220">
         <template #default="{ row }">
+          <span class="mobile-label">BFT Exit</span>
           <button type="button" class="hui-edit-value" :disabled="saving" @click="openEditor(row)">
             <code>{{ row.addr }}</code>
           </button>
         </template>
       </el-table-column>
-      <el-table-column v-if="hasDNS" :label="$t('xray.relayLocalTarget')" min-width="164">
+      <el-table-column :label="$t('xray.relayLocalTarget')" min-width="174">
         <template #default="{ row }">
-          <el-button v-if="row.clientAddr" link type="primary" @click="copyTarget(row.clientAddr)">
-            <code>{{ row.clientAddr }}</code>
-          </el-button>
-          <span v-else>—</span>
+          <span class="mobile-label">{{ t('xray.relayLocalTarget') }}</span>
+          <button type="button" class="relay-copy" :title="t('common.copy')"
+            :aria-label="t('common.copy') + ' ' + (row.clientAddr || row.addr)"
+            @click="copyTarget(row.clientAddr || row.addr)">
+            <code>{{ row.clientAddr || row.addr }}</code>
+          </button>
+          <small>{{ t('xray.forLocal') }}</small>
         </template>
       </el-table-column>
       <el-table-column v-if="hasDNS" :label="$t('xray.dnsStatus')" min-width="178">
@@ -51,7 +67,7 @@
             <p v-if="status(row.name)?.reason">{{ reasonText(status(row.name)?.reason) }}</p>
             <p class="hui-section-description">{{ $t("xray.dnsHint") }}</p>
           </el-popover>
-          <span v-else>—</span>
+          <span v-else class="desktop-placeholder">—</span>
         </template>
       </el-table-column>
       <el-table-column :label="$t('common.operate')" min-width="136">
@@ -76,7 +92,11 @@
         <el-input v-model="draft.endpoint" placeholder="exit.example.com:40465 / 192.0.2.10:51820" />
       </el-form-item>
       <el-alert v-if="!inventory?.supported" type="info" :closable="false" :title="$t('xray.relayUnsupported')" />
+      <p class="relay-field-note">{{ t('xray.natPort') }}</p>
+      <p v-if="previousName" class="relay-field-note">{{ impact(previousName) }}</p>
       <el-alert v-if="switchingTarget" type="warning" :closable="false" :title="$t('xray.dnsMigration')" />
+      <el-alert v-else-if="previousName && parsedEndpoint" :type="targetChanged ? 'warning' : 'info'" :closable="false"
+        :title="t(targetChanged ? 'xray.localUpdate' : 'xray.localSame')" />
       <p class="hui-section-description">{{ $t("xray.relayTunnelSource") }}</p>
       <el-alert v-if="saveError" role="alert" type="error" :closable="false" :title="saveError" />
     </el-form>
@@ -130,6 +150,14 @@ const isDomain = computed(() => !!endpointParts.value && isRelayDomain(endpointP
 const switchingTarget = computed(() => {
   const original = inventory.value?.relays.find(r => r.name === previousName.value);
   return !!original && !!parsedEndpoint.value && !!original.clientAddr !== isDomain.value;
+});
+const impact = (name: string) => {
+  const users = inventory.value?.bindings?.[name.toLowerCase()] ?? [];
+  return t("xray.impact", {count:users.length, users:users.join(", ") || "—"}) + " " + t("xray.restartImpact");
+};
+const targetChanged = computed(() => {
+  const old = inventory.value?.relays.find(r => r.name === previousName.value);
+  return !!old && (switchingTarget.value || (!old.clientAddr && old.addr !== parsedEndpoint.value));
 });
 const dns = ref<RelayDNSInventory>();
 const status = (name: string) => dns.value?.relays?.[name];
@@ -207,14 +235,16 @@ const save = async () => {
     saveError.value = t("xray.dnsUnsupported");
     return;
   }
+  const updateLocal = targetChanged.value;
   const relay = { name, addr };
   await applyRelayChange(() => previousName.value
     ? updateFixedUDPRelayApi(previousName.value, relay)
     : addFixedUDPRelayApi(relay));
+  if (updateLocal && !pageClosed && !visible.value) ElMessage.warning(t("xray.localUpdate"));
 };
 
 const removeRelay = async (relay: FixedUDPRelay) => {
-  if (!await confirmDelete(t, t("common.delete"), relay.name)) return;
+  if (!await confirmDelete(t, t("common.delete"), relay.name, impact(relay.name))) return;
   if (pageClosed || saving.value || !inventory.value?.supported) return;
   await applyRelayChange(() => deleteFixedUDPRelayApi(relay.name));
 };
@@ -251,6 +281,52 @@ onMounted(load);
 </script>
 
 <style scoped>
+@media (max-width: 767px) {
+  .remote-table :deep(.el-table__header-wrapper), .remote-table :deep(colgroup) {display:none}
+  .remote-table :deep(.el-table__body),
+  .remote-table :deep(tbody),
+  .remote-table :deep(.el-table__empty-block) {display:block; width:100% !important; min-width:0 !important}
+  .remote-table :deep(.el-table__row) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto;
+    margin:8px 0; padding:10px; border:1px solid var(--el-border-color-light); border-radius:12px;
+  }
+  .remote-table :deep(.el-table__cell) {display:block; grid-column:1 / -1; padding:2px 0; border:0}
+  .remote-table :deep(.el-table__cell:first-child) {grid-area:1 / 1}
+  .remote-table :deep(.el-table__cell:last-child) {grid-area:1 / 2}
+  .remote-table :deep(.cell) {padding:0; overflow-wrap:anywhere}
+  .remote-table :deep(.hui-edit-value) {max-width:90%; white-space:normal; overflow-wrap:anywhere}
+  .relay-copy { min-height: 42px; }
+  .desktop-placeholder {display:none}
+  .mobile-label {display:block; font-size:12px; color:var(--el-text-color-secondary)}
+}
+@media (min-width:768px) { .mobile-label {display:none} }
+
+.relay-address {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: 1rem;
+  margin-bottom: .75rem;
+  border: 1px solid var(--hui-border);
+  border-radius: var(--hui-radius-md);
+}
+.relay-address h3 { font-size: .94rem; margin: 0; }
+.relay-address p, .remote-table small { display: block; color: var(--hui-muted); font-size: .82rem; line-height: 1.5; margin: .2rem 0 0; }
+.relay-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 34px;
+  padding: .25rem .55rem;
+  background: var(--hui-hover);
+  color: var(--hui-accent-ink);
+  border-radius: var(--hui-radius-sm);
+  cursor: pointer;
+}
+.relay-copy:hover code, .relay-copy:focus-visible code { text-decoration: underline; text-underline-offset: .2em; }
+
 .dns-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; background: none; border: 0; cursor: pointer; color: inherit; padding: 4px 0; }
 .dns-detail { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-variant-numeric: tabular-nums; }
 </style>

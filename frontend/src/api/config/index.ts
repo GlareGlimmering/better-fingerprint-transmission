@@ -77,6 +77,8 @@ export function getRelayDNSApi(): AxiosPromise<RelayDNSInventory> {
 }
 
 export interface FixedUDPRelayInventory {
+  relayIP?: string;
+  bindings?: Record<string, string[]>;
   dnsSupported: boolean;
   supported: boolean;
   relays: FixedUDPRelay[];
@@ -212,6 +214,8 @@ export interface LocalExitPeer extends LocalExitPeerDraft {
   disabled: boolean;
 }
 export interface LocalExitInventory {
+  legacyIDs?: string[];
+  bindings?: Record<string, string[]>;
   ready: boolean;
   reason?: string;
   keySet: boolean;
@@ -228,9 +232,9 @@ export function deleteLocalExitPeerApi(id: string): AxiosPromise<Hysteria2ApplyR
   return request({ url: "/config/localExitPeers", method: "delete", data: { id } });
 }
 
-export function copyLocalExitPublicKeyApi(): AxiosPromise<{ publicKey: string }> {
-  return request({ url: "/config/localExitPublicKey", method: "post" });
+export function copyLocalExitSetupApi(id: string): AxiosPromise<{ setup: string }> {
+  return request({ url: "/config/localExitSetup", method: "post", data: { id } });
 }
-export function rotateLocalExitKeyApi(): AxiosPromise<Hysteria2ApplyResult> {
-  return request({ url: "/config/localExitRotateKey", method: "post" });
+export function rotateLocalExitKeyApi(id: string): AxiosPromise<Hysteria2ApplyResult> {
+  return request({ url: "/config/localExitRotateKey", method: "post", data: { id } });
 }

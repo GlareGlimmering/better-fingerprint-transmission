@@ -17,7 +17,7 @@ func initConfigRouter(configApi *gin.RouterGroup) {
 		config.POST("/applyHysteria2Config", controller.BeginHysteria2ConfigApply)
 		config.GET("/applyHysteria2Config", controller.Hysteria2ConfigApplyStatus)
 		config.GET("/localExitPeers", controller.ListLocalExitPeers)
-		config.POST("/localExitPublicKey", controller.CopyLocalExitPublicKey)
+		config.POST("/localExitSetup", controller.CopyLocalExitSetup)
 		config.POST("/localExitRotateKey", controller.BeginRotateLocalExitKey)
 		config.POST("/localExitPeers", controller.BeginSaveLocalExitPeer)
 		config.DELETE("/localExitPeers", controller.BeginDeleteLocalExitPeer)

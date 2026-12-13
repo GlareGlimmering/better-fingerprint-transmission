@@ -7,27 +7,32 @@
     :close-on-click-modal="!saving" :close-on-press-escape="!saving" :show-close="!saving"
     @update:model-value="emit('update:visible', $event)"
   >
+    <p v-if="impact" class="hui-section-description mb-3">{{ impact }}</p>
     <el-form label-position="top" :disabled="saving || !!unavailableReason" @submit.prevent="submit">
       <el-form-item :label="$t('xray.peerDeviceName')">
         <el-input v-model="draft.name" maxlength="48" :placeholder="$t('xray.peerAutoName')" />
       </el-form-item>
-      <el-form-item :label="$t('xray.peerLocalPublicKey')" required>
+      <el-form-item v-if="!peer" :label="$t('xray.peerLocalPublicKey')" required>
         <el-input v-model="draft.publicKey" autocomplete="off" />
       </el-form-item>
       <el-form-item v-if="peer?.tunnelIPv4" :label="$t('xray.peerTunnelAddress')">
-        <el-input :model-value="peer.tunnelIPv4" readonly>
+        <el-input :model-value="peer.tunnelIPv4" readonly class="hui-copy-value">
           <template #append>
             <el-button @click="copyTunnelIPv4">{{ $t("common.copy") }}</el-button>
           </template>
         </el-input>
       </el-form-item>
       <LocalExitPeerSources v-model:sources="draft.sources" v-model:pending="pending" v-model:error="error" />
+      <div v-if="peer" class="rotate-panel">
+        <span>{{ t("xray.peerRotateNote") }}</span>
+        <el-button plain type="danger" :disabled="saving" @click="emit('rotate')">{{ t("xray.exitKeyRotate") }}</el-button>
+      </div>
       <el-alert v-if="unavailableReason" type="info" :closable="false" :title="unavailableReason" />
       <el-alert v-if="saveError" type="error" :closable="false" :title="saveError" />
     </el-form>
     <template #footer>
       <el-button :disabled="saving" @click="emit('update:visible', false)">{{ $t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" :disabled="saving || !!unavailableReason || !draft.publicKey.trim()" @click="submit">
+      <el-button type="primary" :loading="saving" :disabled="saving || !!unavailableReason || (!peer && !draft.publicKey.trim())" @click="submit">
         {{ $t("common.save") }}
       </el-button>
     </template>
@@ -44,9 +49,10 @@ import { preparePeerSources, type PeerSourceError } from "./local-exit-peer-sour
 
 type PeerDraft = { name: string; publicKey: string; sources: string[] };
 type SavedPeer = PeerDraft & { tunnelIPv4: string };
-const props = defineProps<{ visible: boolean; saving: boolean; saveError?: string; unavailableReason?: string; peer?: SavedPeer }>();
+const props = defineProps<{ visible: boolean; saving: boolean; impact?: string; saveError?: string; unavailableReason?: string; peer?: SavedPeer }>();
 const emit = defineEmits<{
   (event: "update:visible", visible: boolean): void;
+  (event: "rotate"): void;
   (event: "save", peer: PeerDraft): void;
 }>();
 const draft = reactive<PeerDraft>({ name: "", publicKey: "", sources: [] });
@@ -57,7 +63,7 @@ const error = ref<PeerSourceError>();
 watch(() => props.visible, visible => {
   if (!visible) return;
   const peer = props.peer;
-  Object.assign(draft, { name: peer?.name ?? "", publicKey: peer?.publicKey ?? "", sources: [...(peer?.sources ?? [])] });
+  Object.assign(draft, { name: peer?.name ?? "", publicKey: "", sources: [...(peer?.sources ?? [])] });
   pending.value = "";
   error.value = undefined;
 }, { immediate: true });
@@ -71,7 +77,7 @@ async function copyTunnelIPv4() {
 
 function submit() {
   const publicKey = draft.publicKey.trim();
-  if (props.saving || props.unavailableReason || !publicKey) return;
+  if (props.saving || props.unavailableReason || (!props.peer && !publicKey)) return;
   const result = preparePeerSources(draft.sources, pending.value);
   if ("error" in result) {
     error.value = result.error;
@@ -83,3 +89,8 @@ function submit() {
   emit("save", { name: draft.name.trim(), publicKey, sources: [...result.sources] });
 }
 </script>
+
+<style scoped>
+.rotate-panel { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding-top:1rem; margin:1rem 0; border-top:1px solid var(--hui-border); font-size:.82rem; color:var(--hui-muted); line-height:1.5; }
+@media (width < 480px) { .rotate-panel { align-items:stretch; flex-direction:column } }
+</style>

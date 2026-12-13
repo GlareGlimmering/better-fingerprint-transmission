@@ -4,10 +4,12 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 
+	"h-ui/deploy"
 	"h-ui/model/constant"
 	"strings"
 	"testing"
@@ -154,5 +156,57 @@ func TestUninstallPlansOnlyManagedXrayAndTaggedNetwork(t *testing.T) {
 	}
 	if len(plan.services) != 0 || slices.Contains(plan.files, xrayDir) || len(plan.preserved) == 0 {
 		t.Fatalf("independent Xray not protected: %+v", plan)
+	}
+}
+
+func TestUninstallLocalExitOwnership(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux systemd")
+	}
+	opts := DefaultOptions()
+	root := t.TempDir()
+	opts.InstallDir = filepath.Join(root, "panel")
+	opts.StateDir = filepath.Join(root, "h-ui")
+	opts.SystemdUnitPath = filepath.Join(root, "h-ui.service")
+	exitUnit := filepath.Join(root, "bft-relay-exit.service")
+	dir := filepath.Join(root, "bft-relay-exit")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	peer := filepath.Join(dir, "peers.json")
+	other := filepath.Join(dir, "unrelated")
+	for path, data := range map[string]string{exitUnit: deploy.LocalExitUnit, peer: "[]", other: "keep"} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(name string, args ...string) (string, error) {
+		if name == "systemctl" {
+			if args[len(args)-1] == "bft-relay-exit.service" {
+				return "LoadState=loaded\nNeedDaemonReload=no\nFragmentPath=" + exitUnit + "\nActiveState=active\n", nil
+			}
+			return "LoadState=not-found\nActiveState=inactive\n", nil
+		}
+		if name == "getent" {
+			return "", exec.Command("sh", "-c", "exit 2").Run()
+		}
+		return "", nil
+	}
+	plan, err := inspectUninstall(opts, run)
+	if err != nil || len(plan.services) != 1 || !slices.Contains(plan.files, peer) || slices.Contains(plan.files, other) || slices.Contains(plan.dirs, dir) {
+		t.Fatalf("local Exit plan: %v %v", plan, err)
+	}
+	legacy := strings.Replace(deploy.LocalExitUnit, "Environment=PATH=", "Environment=PATH=/var/lib/bft-relay-exit/bin:", 1)
+	if err := os.WriteFile(exitUnit, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := inspectUninstall(opts, run); err != nil || !slices.Contains(plan.files, peer) {
+		t.Fatalf("bundled wg unit: %v", err)
+	}
+	if err := os.WriteFile(exitUnit, []byte("[Service]\nExecStart=/other"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inspectUninstall(opts, run); err == nil {
+		t.Fatal("accepted unknown unit")
 	}
 }

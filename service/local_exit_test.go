@@ -2,8 +2,8 @@ package service
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -49,51 +49,35 @@ func TestLocalExitPeerChangeRestoresOldState(t *testing.T) {
 	}
 }
 
-func TestRotateLocalExitKeyRestoresPreviousIdentity(t *testing.T) {
-	path := filepath.Join(t.TempDir(), localexit.PrivateKeyFile)
-	old, err := localexit.GeneratePrivateKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	next, err := localexit.GeneratePrivateKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	previous, err := localexit.PublicKey(old)
-	if err != nil {
-		t.Fatal(err)
-	}
-	candidate, err := localexit.PublicKey(next)
-	if err != nil || candidate == previous {
-		t.Fatal("new WireGuard identity was not generated", err)
-	}
-	if err := os.WriteFile(path, old, 0600); err != nil {
-		t.Fatal(err)
-	}
-	var observed []string
-	err = rotateLocalExitKey(path, old, next, func() error {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
+func TestPeerRotationRestoresIdentity(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "peers.json")
+	old := []localexit.Peer{{ID: "one", TunnelIPv4: "10.1.1.2"}, {ID: "two", TunnelIPv4: "10.1.1.3"}}
+	for i := range old {
+		if err := old[i].NewIdentity(old); err != nil {
+			t.Fatal(err)
 		}
-		key, err := localexit.PublicKey(data)
+	}
+	next := slices.Clone(old)
+	if err := next[0].NewIdentity(old); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	err := changePeerIdentity(path, old, next, 0, func(p localexit.Peer) error {
+		setup, err := p.Setup(nil)
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		observed = append(observed, key)
-		if len(observed) == 1 {
-			return errors.New("injected reload failure")
+		calls = append(calls, setup)
+		if len(calls) == 1 {
+			return errors.New("injected")
 		}
 		return nil
 	})
-	if err == nil || !slices.Equal(observed, []string{candidate, previous}) {
-		t.Fatalf("rotation rollback did not reload the previous identity: %v", err)
+	if err == nil || len(calls) != 2 || calls[0] == calls[1] {
+		t.Fatal("rollback not applied")
 	}
-	if err := rotateLocalExitKey(path, old, next, func() error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Fatal("rotated key permissions changed", err)
+	saved, err := localexit.LoadPeers(path)
+	if err != nil || !reflect.DeepEqual(saved, old) {
+		t.Fatal("previous keys not restored")
 	}
 }

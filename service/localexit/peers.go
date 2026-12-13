@@ -24,6 +24,8 @@ type PeerDraft struct {
 
 type Peer struct {
 	PeerDraft
+	slot       int
+	secret     string
 	ID         string `json:"id"`
 	TunnelIPv4 string `json:"tunnelIPv4"`
 	Disabled   bool   `json:"disabled"`
@@ -117,6 +119,9 @@ func EditPeer(peers []Peer, previousID string, draft PeerDraft, tunnel netip.Pre
 			return nil, p, fmt.Errorf("generate local Exit Peer ID: %w", err)
 		}
 		p.ID = "local-" + hex.EncodeToString(id[:])
+		if err := p.NewIdentity(peers); err != nil {
+			return nil, p, err
+		}
 	}
 	if draft.Name == "" {
 		draft.Name = "Peer " + p.TunnelIPv4
