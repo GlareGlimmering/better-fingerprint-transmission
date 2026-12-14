@@ -38,7 +38,10 @@ func RunSystem(action string) error {
 		return err
 	}
 	if action == "down" {
-		return removeNetwork(hasLink, hasTable)
+		if err := removeNetwork(hasLink, hasTable); err != nil {
+			return err
+		}
+		return clearHostFirewall()
 	}
 	if action != "apply" {
 		return errors.New("unknown local Exit runtime operation")
@@ -56,7 +59,7 @@ func RunSystem(action string) error {
 		if inspectErr != nil {
 			return errors.Join(err, inspectErr)
 		}
-		return errors.Join(err, removeNetwork(ownedLink, false))
+		return errors.Join(err, removeNetwork(ownedLink, false), clearHostFirewall())
 	}
 	return nil
 }
@@ -214,7 +217,7 @@ func applyNetwork(settings Settings, pool netip.Prefix, peers []Peer, wgConfig s
 			return err
 		}
 	}
-	if _, err := networkCommand(firewall(settings.WAN, hasTable, peers), "nft", "-f", "-"); err != nil {
+	if err := applyFirewall(settings.WAN, hasTable, peers); err != nil {
 		return err
 	}
 	if _, err := networkCommand("", "ip", "link", "add", "dev", Device, "type", "wireguard"); err != nil {
@@ -312,15 +315,15 @@ func checkRoutes(pool netip.Prefix, peers []Peer) error {
 
 func firewall(wan string, existing bool, peers []Peer) string {
 	ports := []string{fmt.Sprint(Port)}
-	devices := []string{fmt.Sprintf("%q", Device)}
+
 	for _, p := range peers {
 		if p.slot != 0 && !p.Disabled {
 			ports = append(ports, fmt.Sprint(Port+p.slot))
-			devices = append(devices, fmt.Sprintf("%q", p.device()))
+
 		}
 	}
 	portSet := "{ " + strings.Join(ports, ", ") + " }"
-	devSet := "{ " + strings.Join(devices, ", ") + " }"
+	devSet := deviceNames(peers)
 	var b strings.Builder
 	if existing {
 		fmt.Fprintf(&b, "delete table inet %s\n", table)

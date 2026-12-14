@@ -112,3 +112,29 @@ Record latency, throughput and CPU time for the same transfer size and destinati
 VLESS and HY2 both support **Shared CA** and **Custom CA**. Upload a public PEM certificate or chain under Shared CA, or import it from an absolute path on the Relay host. Import copies the PEM into the managed certificate store. Import it again if the source certificate renews. Use the public certificate or chain file and keep the private key on the endpoint. For Custom CA, select a certificate file in the node editor. A trusted CA bundle is generally easier to maintain than an individual server certificate, which needs replacement when that certificate changes.
 
 The existing uploaded VLESS CA becomes the shared CA. Existing HY2 certificates remain per node. Existing VLESS nodes that used system roots keep their current trust until edited and saved with a shared or custom certificate. Replacing shared trust can reconnect dependent routes.
+
+## Host forwarding for local Exit
+
+Starting with v3.0.1-rc.1, a host running nftables can delegate interface membership to the Exit service. The installer does not rewrite the host firewall. A host that drops forwarded packets may allow a WireGuard handshake while blocking all traffic through the tunnel.
+
+For a dedicated host using a persistent `inet filter` table, add the following set and chain inside that table. Replace `ens7` with the actual IPv4 uplink. In the existing forward chain, add `jump bft_relay_local_forward` before the relevant drop. Keep other host restrictions in effect.
+
+```nft
+set bft_relay_devices {
+    type ifname
+}
+chain bft_relay_local_forward {
+    iifname @bft_relay_devices oifname "ens7" meta nfproto ipv4 counter accept
+    iifname "ens7" oifname @bft_relay_devices meta nfproto ipv4 ct state established,related counter accept
+}
+```
+
+Add this exact top-level line after the table in `/etc/nftables.conf`:
+
+```nft
+include "/run/bft-relay-exit/*.nft"
+```
+
+Back up the rules first. Check with `sudo nft -c -f /etc/nftables.conf` and activate the host policy before setting up Exit. Ensure nftables loads at boot. Use the host firewall manager for other layouts. Avoid flushing a running host's rules or saving generated Exit rules as a static snapshot.
+
+The set starts empty. Exit populates it on start and Peer changes, clears it on stop and supplies the runtime include for full ruleset reloads. Compare `sudo nft list set inet filter bft_relay_devices` with `sudo wg show interfaces`. Check both counters in `sudo nft list chain inet filter bft_relay_local_forward` during a transfer.

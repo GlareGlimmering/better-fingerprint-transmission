@@ -245,7 +245,7 @@
         <el-form-item :label="$t('account.outbound')" prop="outbound" class="editor-wide" :required="relayAccount">
           <el-select
             v-model="dataForm.outbound"
-            :loading="outboundOptionsLoading"
+            :loading="outboundOptionsLoading || preparingAccount"
             @visible-change="refreshOutboundOptions"
             :placeholder="$t('account.unbound')"
             :disabled="outboundFormState.disabled"
@@ -385,7 +385,7 @@
       <template #footer>
         <div class="editor-footer">
           <el-button :disabled="accountSaving" @click="closeDialog">{{ $t("common.cancel") }}</el-button>
-          <el-button type="primary" :loading="accountSaving" :disabled="accountSaving || passwordGenerating || !creationBindingsComplete || !relayBindingReady" @click="submitForm">{{ $t("common.save") }}</el-button>
+          <el-button type="primary" :loading="accountSaving" :disabled="accountSaving || preparingAccount || passwordGenerating || !creationBindingsComplete || !relayBindingReady" @click="submitForm">{{ $t("common.save") }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -524,6 +524,7 @@ const router = useRouter();
 const { width: viewportWidth } = useWindowSize();
 const isMobile = computed(() => viewportWidth.value < 768);
 const accountSaving = ref(false);
+const preparingAccount = ref(false);
 const accountSaveError = ref("");
 const routingBindingsVisible = ref(false);
 const routingBindingsSaving = ref(false);
@@ -928,8 +929,7 @@ const generatePassword = async () => {
 
 const handleAdd = async () => {
   const request = ++accountEditorRequest;
-  await Promise.all([loadOutboundOptions(), loadRoutingStatus().catch(() => {})]);
-  if (request !== accountEditorRequest) return;
+  preparingAccount.value = true;
   savedHomeProxyCredentialIncompatible.value = false;
   state.dataForm = newAccountForm(accountExpiryAfterMonths(1));
   relayAccount.value = false;
@@ -941,6 +941,11 @@ const handleAdd = async () => {
     visible: true,
   };
   void generatePassword();
+  try {
+    await Promise.all([loadOutboundOptions(), loadRoutingStatus().catch(() => {})]);
+  } finally {
+    if (request === accountEditorRequest) preparingAccount.value = false;
+  }
 };
 
 /**
@@ -974,7 +979,7 @@ const submitForm = async () => {
     if (fields?.deviceNo && accountAdvanced.value) accountAdvanced.value.open = true;
     return false;
   });
-  if (!valid || request !== accountEditorRequest || passwordGenerating.value || accountSaving.value || !creationBindingsComplete.value) return;
+  if (!valid || request !== accountEditorRequest || preparingAccount.value || passwordGenerating.value || accountSaving.value || !creationBindingsComplete.value) return;
   if (!relayBindingReady.value) {
     ElMessage.error(t("account.relayBindingRequired"));
     return;
@@ -1120,6 +1125,7 @@ watch(() => dialog.value.visible, visible => {
   if (visible) return;
   accountSaveError.value = "";
   accountEditorRequest++;
+  preparingAccount.value = false;
   passwordRequest++;
   passwordGenerating.value = false;
   passwordRevealing.value = false;

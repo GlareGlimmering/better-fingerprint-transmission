@@ -14,5 +14,9 @@ func ManagedExitUnit(s string) bool {
 	normalize := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
 	standard := normalize(LocalExitUnit)
 	bundled := strings.Replace(standard, "Environment=PATH=", "Environment=PATH=/var/lib/bft-relay-exit/bin:", 1)
-	return normalize(s) == standard || normalize(s) == bundled
+	legacy := func(unit string) string {
+		return strings.Replace(unit, "RuntimeDirectory=bft-relay-exit\nRuntimeDirectoryMode=0700\n", "", 1)
+	}
+	actual := normalize(s)
+	return actual == standard || actual == bundled || actual == legacy(standard) || actual == legacy(bundled)
 }

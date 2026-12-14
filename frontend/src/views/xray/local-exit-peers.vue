@@ -19,7 +19,7 @@
     <div class="local-exit-body">
       <section v-if="inventory?.target" class="exit-connection">
         <div>
-          <h3>BFT Exit IP:Port</h3>
+          <h3>{{ t("xray.relayLocalTarget") }}</h3>
           <small>{{ t("xray.forLocal") }}</small>
         </div>
         <button type="button" class="target-copy" :aria-label="t('common.copy') + ' ' + inventory.target" @click="copyValue(inventory.target)">
@@ -55,7 +55,7 @@
             <el-button type="primary" plain :loading="copying === peer.id" :disabled="!!copying || saving || loading"
               :title="t('xray.setupCopy')" @click="copySetup(peer)">
               <i-ep-check v-if="copied === peer.id" /><i-ep-copy-document v-else />
-              BFT Exit setup
+              {{ t("xray.exitSetupLabel") }}
             </el-button>
             <small>{{ t("xray.forLocal") }}</small>
           </div>

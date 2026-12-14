@@ -35,6 +35,9 @@ test("local Exit keeps the key masked and copies the complete endpoint", () => {
   assert.match(card, /class="source-blocks hui-edit-value" :disabled="saving" @click="open\(peer\)"/);
   assert.match(card, /await copyLocalExitSetupApi\(peer\.id\)/);
   assert.match(card, /await ElMessageBox\.confirm\(t\("xray\.localExitRotateConfirm",/);
+  assert.match(card, /xray\.relayLocalTarget/);
+  assert.match(card, /xray\.exitSetupLabel/);
+  assert.doesNotMatch(card, /BFT Exit IP:Port|BFT Exit setup/);
   assert.match(card, /copyText\(data\.setup\)/);
   assert.match(card, /rotateLocalExitKeyApi\(peer\.id\)/);
   assert.match(editor, /v-if="!peer".*peerLocalPublicKey/);

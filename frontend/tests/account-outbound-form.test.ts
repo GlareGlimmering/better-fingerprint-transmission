@@ -84,7 +84,10 @@ test("selector fetches authoritative options on each open and clears failed stal
   const component = readFileSync(new URL("../src/views/account/list/index.vue", import.meta.url), "utf8");
   assert.match(component, /@visible-change="refreshOutboundOptions"/);
   assert.match(component, /if \(visible\) void loadOutboundOptions\(\)/);
-  assert.match(component, /const handleAdd = async[\s\S]*await Promise\.all\(\[loadOutboundOptions\(\)/);
+  const add = component.slice(component.indexOf("const handleAdd ="), component.indexOf("const handleUpdate ="));
+  assert.match(add, /visible: true[\s\S]*void generatePassword\(\)[\s\S]*await Promise\.all\(\[loadOutboundOptions\(\)/);
+  assert.doesNotMatch(add.split("visible: true")[0], /await /);
+  assert.match(component, /accountSaving \|\| preparingAccount \|\| passwordGenerating/);
   assert.match(component, /const handleUpdate = async[\s\S]*await Promise\.all\(\[loadOutboundOptions\(\)/);
   assert.match(component, /catch \{\s*state\.outboundOptions = \[\]/);
   assert.match(component, /outboundBindingUnavailable/);
