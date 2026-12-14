@@ -173,10 +173,12 @@ func changeLocalExitPeer(previous string, draft *localexit.PeerDraft, rotate boo
 			if previous != "" {
 				for _, existing := range peers {
 					if existing.ID == previous {
-						if draft.PublicKey != "" && draft.PublicKey != existing.PublicKey {
-							return errors.New("cannot change a saved Local public key")
+						draft.PublicKey = strings.TrimSpace(draft.PublicKey)
+						if draft.PublicKey == "" {
+							draft.PublicKey = existing.PublicKey
+						} else if draft.PublicKey == existing.PublicKey {
+							return errors.New("the new BFT Local public key must differ from the current key")
 						}
-						draft.PublicKey = existing.PublicKey
 					}
 				}
 			}

@@ -87,6 +87,8 @@ export default {
     localPeerAdd: "添加 Peer",
     peerDeviceName: "设备名称",
     peerAutoName: "留空自动生成",
+    replaceLocalKey: "更换 BFT Local 公钥",
+    replaceLocalKeyHelp: "在软路由生成新密钥对，只粘贴公钥。保存后旧公钥失效，本机 Exit 将重新加载，其他 Peer 可能短暂重连。Exit 密钥和隧道地址保持不变。",
     peerLocalPublicKey: "BFT Local 公钥",
     peerTunnelAddress: "分配的隧道 IPv4",
     localExitIPv4: "BFT Exit IPv4",

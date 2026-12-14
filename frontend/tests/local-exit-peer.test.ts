@@ -40,7 +40,10 @@ test("local Exit keeps the key masked and copies the complete endpoint", () => {
   assert.doesNotMatch(card, /BFT Exit IP:Port|BFT Exit setup/);
   assert.match(card, /copyText\(data\.setup\)/);
   assert.match(card, /rotateLocalExitKeyApi\(peer\.id\)/);
-  assert.match(editor, /v-if="!peer".*peerLocalPublicKey/);
+  assert.ok(editor.includes('v-if="!peer || replaceLocalKey"'));
+  assert.ok(editor.includes('props.peer && !replaceLocalKey.value ? "" : draft.publicKey.trim()'));
+  assert.ok(editor.includes('saving || replaceLocalKey'));
+  assert.ok(editor.includes('replaceLocalKey.value = false'));
   assert.doesNotMatch(editor, /peer\?\.publicKey/);
   assert.doesNotMatch(card, /inventory\.publicKey/);
   assert.match(card, /@click="copyValue\(peer\.tunnelIPv4\)"/);

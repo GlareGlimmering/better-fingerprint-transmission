@@ -12,8 +12,12 @@
       <el-form-item :label="$t('xray.peerDeviceName')">
         <el-input v-model="draft.name" maxlength="48" :placeholder="$t('xray.peerAutoName')" />
       </el-form-item>
-      <el-form-item v-if="!peer" :label="$t('xray.peerLocalPublicKey')" required>
-        <el-input v-model="draft.publicKey" autocomplete="off" />
+      <el-form-item v-if="peer">
+        <el-switch v-model="replaceLocalKey" :active-text="t('xray.replaceLocalKey')" @change="draft.publicKey = ''" />
+      </el-form-item>
+      <el-form-item v-if="!peer || replaceLocalKey" :label="$t('xray.peerLocalPublicKey')" required>
+        <el-input v-model="draft.publicKey" autocomplete="off" spellcheck="false" />
+        <p v-if="peer" class="hui-section-description">{{ t("xray.replaceLocalKeyHelp") }}</p>
       </el-form-item>
       <el-form-item v-if="peer?.tunnelIPv4" :label="$t('xray.peerTunnelAddress')">
         <el-input :model-value="peer.tunnelIPv4" readonly class="hui-copy-value">
@@ -25,14 +29,14 @@
       <LocalExitPeerSources v-model:sources="draft.sources" v-model:pending="pending" v-model:error="error" />
       <div v-if="peer" class="rotate-panel">
         <span>{{ t("xray.peerRotateNote") }}</span>
-        <el-button plain type="danger" :disabled="saving" @click="emit('rotate')">{{ t("xray.exitKeyRotate") }}</el-button>
+        <el-button plain type="danger" :disabled="saving || replaceLocalKey" @click="emit('rotate')">{{ t("xray.exitKeyRotate") }}</el-button>
       </div>
       <el-alert v-if="unavailableReason" type="info" :closable="false" :title="unavailableReason" />
       <el-alert v-if="saveError" type="error" :closable="false" :title="saveError" />
     </el-form>
     <template #footer>
       <el-button :disabled="saving" @click="emit('update:visible', false)">{{ $t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" :disabled="saving || !!unavailableReason || (!peer && !draft.publicKey.trim())" @click="submit">
+      <el-button type="primary" :loading="saving" :disabled="saving || !!unavailableReason || ((!peer || replaceLocalKey) && !draft.publicKey.trim())" @click="submit">
         {{ $t("common.save") }}
       </el-button>
     </template>
@@ -57,10 +61,13 @@ const emit = defineEmits<{
 }>();
 const draft = reactive<PeerDraft>({ name: "", publicKey: "", sources: [] });
 const { t } = useI18n();
+const replaceLocalKey = ref(false);
 const pending = ref("");
 const error = ref<PeerSourceError>();
 
 watch(() => props.visible, visible => {
+  replaceLocalKey.value = false;
+  draft.publicKey = "";
   if (!visible) return;
   const peer = props.peer;
   Object.assign(draft, { name: peer?.name ?? "", publicKey: "", sources: [...(peer?.sources ?? [])] });
@@ -76,8 +83,8 @@ async function copyTunnelIPv4() {
 }
 
 function submit() {
-  const publicKey = draft.publicKey.trim();
-  if (props.saving || props.unavailableReason || (!props.peer && !publicKey)) return;
+  const publicKey = props.peer && !replaceLocalKey.value ? "" : draft.publicKey.trim();
+  if (props.saving || props.unavailableReason || ((!props.peer || replaceLocalKey.value) && !publicKey)) return;
   const result = preparePeerSources(draft.sources, pending.value);
   if ("error" in result) {
     error.value = result.error;

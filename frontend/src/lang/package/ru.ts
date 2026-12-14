@@ -87,6 +87,8 @@ export default {
     localPeerAdd: "Добавить узел",
     peerDeviceName: "Имя устройства",
     peerAutoName: "Заполняется автоматически",
+    replaceLocalKey: "Сменить открытый ключ BFT Local",
+    replaceLocalKeyHelp: "Создайте пару ключей на роутере и вставьте только открытый ключ. При сохранении старый ключ перестанет действовать, а локальный Exit перезагрузится. Другие пиры могут переподключиться. Ключ Exit и адрес туннеля сохранятся.",
     peerLocalPublicKey: "Публичный ключ BFT Local",
     peerTunnelAddress: "Назначенный IPv4 туннеля",
     localExitIPv4: "IPv4 BFT Exit",

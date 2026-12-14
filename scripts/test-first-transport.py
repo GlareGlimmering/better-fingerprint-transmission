@@ -148,6 +148,18 @@ console.log(JSON.stringify(payload(form, {}, 'tls', 'file', saved)));
         run("bft", "setup-local-exit")
         run("systemctl", "restart", "bft-relay-exit.service")
         assert call("/config/localExitSetup", {"id": peer["id"]})["setup"] == setup
+        # Replace only the router public key, then exercise an ordinary edit.
+        old_public = public
+        private = run("wg", "genkey")
+        public = run("wg", "pubkey", stdin=private + "\n")
+        changes = {"id": peer["id"], "name": "Lab", "sources": ["192.168.50.140"]}
+        apply("/config/localExitPeers", dict(changes, publicKey=public))
+        assert public != old_public and run("wg", "show", "bft-ex-1", "peers") == public
+        apply("/config/localExitPeers", dict(changes, name="Lab edited", publicKey=""))
+        run("systemctl", "restart", "bft-relay-exit.service")
+        assert run("wg", "show", "bft-ex-1", "peers") == public
+        assert call("/config/localExitSetup", {"id": peer["id"]})["setup"] == setup
+        print("Local key replacement, ordinary edit and restart passed.")
         password = secrets.token_hex(12)
         call("/account/saveAccount", {
             "username": "freshpeer", "conPass": password, "quota": 1000000000, "deleted": 0,

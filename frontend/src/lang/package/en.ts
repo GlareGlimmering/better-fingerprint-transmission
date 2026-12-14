@@ -87,6 +87,8 @@ export default {
     localPeerAdd: "Add Peer",
     peerDeviceName: "Device name",
     peerAutoName: "Assigned automatically if blank",
+    replaceLocalKey: "Replace BFT Local public key",
+    replaceLocalKeyHelp: "Generate a new key pair on the router and paste only its public key. Saving revokes the old key and reloads local Exit. Other Peers may briefly reconnect. The Exit key and tunnel address stay the same.",
     peerLocalPublicKey: "BFT Local public key",
     peerTunnelAddress: "Assigned tunnel IPv4",
     localExitIPv4: "BFT Exit IPv4",

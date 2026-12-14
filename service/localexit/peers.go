@@ -73,6 +73,15 @@ func EditPeer(peers []Peer, previousID string, draft PeerDraft, tunnel netip.Pre
 	for i, existing := range peers {
 		if previousID != "" && existing.ID == previousID {
 			index, p = i, existing
+			if existing.slot != 0 {
+				own, err := PublicKey([]byte(existing.secret))
+				if err != nil {
+					return nil, p, err
+				}
+				if draft.PublicKey == own {
+					return nil, p, errors.New("use the BFT Local public key, not the Exit public key")
+				}
+			}
 			usedTunnel[netipAddr(existing.TunnelIPv4)] = true
 			continue
 		}
