@@ -1643,6 +1643,11 @@ func (c *serverConfig) fillAuthenticator(hyConfig *server.Config) error {
 
 func (c *serverConfig) fillEventLogger(hyConfig *server.Config) error {
 	hyConfig.EventLogger = &serverLogger{}
+	if os.Getenv("BFT_SESSION_DIAGNOSTICS") == "1" {
+		hyConfig.SessionEvent = func(id int64, conn uint32, reason string) {
+			fmt.Fprintf(os.Stderr, "BFT_SESSION %d %d %s\n", id, conn, reason)
+		}
+	}
 	return nil
 }
 

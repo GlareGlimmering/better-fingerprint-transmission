@@ -40,6 +40,7 @@ type Config struct {
 	UDPIdleTimeout        time.Duration
 	Authenticator         Authenticator
 	EventLogger           EventLogger
+	SessionEvent          func(account int64, connection uint32, reason string)
 	TrafficLogger         TrafficLogger
 	MasqHandler           http.Handler
 }

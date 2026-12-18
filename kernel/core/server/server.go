@@ -140,6 +140,7 @@ func (s *serverImpl) handleClient(conn *quic.Conn) {
 	}
 	// If the client is authenticated, we need to log the disconnect event
 	if handler.authenticated {
+		handler.event(disconnectReason(err))
 		if tl := s.config.TrafficLogger; tl != nil && handler.releaseAdmission == nil {
 			tl.LogOnlineState(handler.authID, false)
 		}
@@ -158,6 +159,7 @@ type h3sHandler struct {
 	authMutex     sync.Mutex
 	authID        string
 	trafficID     string
+	accountID     int64
 	outbound      Outbound
 	outboundName  string
 	connID        uint32 // a random id for dump streams
@@ -210,21 +212,32 @@ func (h *h3sHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			ok, id = h.config.Authenticator.Authenticate(h.conn.RemoteAddr(), authReq.Auth, actualTx)
 		}
+		h.accountID = accountID
+		reason := "auth_rejected"
 		if ok && !h.selectOutbound(id) {
+			reason = "binding_unavailable"
 			ok = false
 		}
 		if ok && managed {
+			reason = "admission_rejected"
+			closeSession := func() { _ = h.conn.CloseWithError(closeErrCodeTrafficLimitReached, "") }
 			if h.conn.Context().Err() != nil {
+				reason = "handshake_closed"
 				ok = false
+			} else if detailed, supported := registry.(interface {
+				RegisterConnectionReason(string, int, uint64, func()) (func(), string)
+			}); supported {
+				h.releaseAdmission, reason = detailed.RegisterConnectionReason(id, limit, revision, closeSession)
+				ok = reason == ""
 			} else {
-				h.releaseAdmission, ok = registry.RegisterConnection(id, limit, revision, func() {
-					_ = h.conn.CloseWithError(closeErrCodeTrafficLimitReached, "")
-				})
+				h.releaseAdmission, ok = registry.RegisterConnection(id, limit, revision, closeSession)
 			}
 		} else if limit >= 0 {
+			reason = "registry_missing"
 			ok = false
 		}
 		if ok && policy != nil {
+			reason = "bandwidth_rejected"
 			if budgets, supported := h.config.TrafficLogger.(BandwidthRegistry); supported {
 				h.bandwidth, h.releaseBandwidth, ok = budgets.AcquireBandwidth(accountID, *policy, revision)
 			} else {
@@ -268,6 +281,7 @@ func (h *h3sHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				RxAuto:     h.config.IgnoreClientBandwidth,
 			})
 			w.WriteHeader(protocol.StatusAuthOK)
+			h.event("connected")
 			// Call event logger
 			if tl := h.config.TrafficLogger; tl != nil && !managed {
 				tl.LogOnlineState(id, true)
@@ -282,6 +296,7 @@ func (h *h3sHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				go func() {
 					sm := newUDPSessionManager(
 						&udpIOImpl{
+							event:         h.event,
 							Conn:          h.conn,
 							AuthID:        h.trafficID,
 							TrafficLogger: h.config.TrafficLogger,
@@ -297,6 +312,7 @@ func (h *h3sHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}()
 			}
 		} else {
+			h.event(reason)
 			// Auth failed, pretend to be a normal HTTP server
 			h.masqHandler(w, r)
 		}
@@ -405,6 +421,7 @@ func (h *h3sHandler) handleTCPRequest(stream *utils.QStream) {
 		ClientAddr: h.conn.RemoteAddr(),
 	}, reqAddr)
 	if err != nil {
+		h.event(dialReason("tcp", err))
 		if !hooked {
 			_ = protocol.WriteTCPResponse(stream, false, err.Error())
 		}
@@ -491,6 +508,7 @@ func (h *h3sHandler) masqHandler(w http.ResponseWriter, r *http.Request) {
 
 // udpIOImpl is the IO implementation for udpSessionManager with TrafficLogger support
 type udpIOImpl struct {
+	event         func(string)
 	Conn          *quic.Conn
 	AuthID        string
 	TrafficLogger TrafficLogger
@@ -573,7 +591,11 @@ func (io *udpIOImpl) Hook(packets [][]byte, reqAddr *string) (bool, error) {
 }
 
 func (io *udpIOImpl) UDP(reqAddr string) (UDPConn, error) {
-	return io.Outbound.UDP(io.RequestInfo, reqAddr)
+	conn, err := io.Outbound.UDP(io.RequestInfo, reqAddr)
+	if err != nil && io.event != nil {
+		io.event(dialReason("udp", err))
+	}
+	return conn, err
 }
 
 func (io *udpIOImpl) CheckUDP(reqAddr string) error {

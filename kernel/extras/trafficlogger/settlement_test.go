@@ -86,3 +86,22 @@ func TestKickFencesPendingAuthenticationAndSettlementLeaseExpires(t *testing.T) 
 		t.Fatal("expired settlement lease accepted a new connection")
 	}
 }
+
+func TestAdmissionReasons(t *testing.T) {
+	s := NewTrafficStatsServer("fixture").(*trafficStatsServerImpl)
+	attempt := func(want string) func() {
+		t.Helper()
+		release, reason := s.RegisterConnectionReason("a", 1, s.AdmissionRevision(), func() {})
+		if reason != want || (release == nil) != (want != "") {
+			t.Fatalf("got %q, expected %q", reason, want)
+		}
+		return release
+	}
+	attempt("settlement_pending")
+	s.lastAck = time.Now()
+	release := attempt("")
+	attempt("connection_limit")
+	release()
+	s.lastAck = time.Now().Add(-settlementLease)
+	attempt("settlement_expired")
+}

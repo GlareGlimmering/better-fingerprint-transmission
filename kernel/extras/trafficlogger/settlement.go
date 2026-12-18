@@ -73,10 +73,25 @@ func (s *trafficStatsServerImpl) AdmissionRevision() uint64 {
 }
 
 func (s *trafficStatsServerImpl) RegisterConnection(id string, limit int, revision uint64, closeConnection func()) (func(), bool) {
+	release, reason := s.RegisterConnectionReason(id, limit, revision, closeConnection)
+	return release, reason == ""
+}
+
+// Classify admission under the same lock as the reservation.
+func (s *trafficStatsServerImpl) RegisterConnectionReason(id string, limit int, revision uint64, closeConnection func()) (func(), string) {
 	s.Mutex.Lock()
 	defer s.Mutex.Unlock()
-	if s.paused || revision != s.revision || (limit >= 0 && (s.lastAck.IsZero() || time.Since(s.lastAck) >= settlementLease || s.OnlineMap[id] >= limit)) {
-		return nil, false
+	switch {
+	case s.paused:
+		return nil, "maintenance"
+	case revision != s.revision:
+		return nil, "admission_changed"
+	case limit >= 0 && s.lastAck.IsZero():
+		return nil, "settlement_pending"
+	case limit >= 0 && time.Since(s.lastAck) >= settlementLease:
+		return nil, "settlement_expired"
+	case limit >= 0 && s.OnlineMap[id] >= limit:
+		return nil, "connection_limit"
 	}
 	conn := &trackedConnection{close: closeConnection}
 	if s.connections[id] == nil {
@@ -96,7 +111,7 @@ func (s *trafficStatsServerImpl) RegisterConnection(id string, limit int, revisi
 			delete(s.connections, id)
 			delete(s.OnlineMap, id)
 		}
-	}, true
+	}, ""
 }
 
 func (s *trafficStatsServerImpl) closeConnections(ids []string) {
