@@ -41,6 +41,8 @@ test("local Exit keeps the key masked and copies the complete endpoint", () => {
   assert.match(card, /copyText\(data\.setup\)/);
   assert.match(card, /rotateLocalExitKeyApi\(peer\.id\)/);
   assert.ok(editor.includes('v-if="!peer || replaceLocalKey"'));
+  assert.ok(editor.includes(`v-model="draft.publicKey" type="password" autocomplete="new-password"`));
+  assert.doesNotMatch(editor, /show-password/);
   assert.ok(editor.includes('props.peer && !replaceLocalKey.value ? "" : draft.publicKey.trim()'));
   assert.ok(editor.includes('saving || replaceLocalKey'));
   assert.ok(editor.includes('replaceLocalKey.value = false'));

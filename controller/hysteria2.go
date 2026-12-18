@@ -10,6 +10,7 @@ import (
 	"h-ui/model/dto"
 	"h-ui/model/entity"
 	"h-ui/model/vo"
+	"h-ui/proxy"
 	"h-ui/service"
 	"h-ui/util"
 	"net/url"
@@ -34,11 +35,13 @@ func Hysteria2Auth(c *gin.Context) {
 	// Unlike the generic form helper, authentication must not ignore JSON
 	// decoding errors (the official HTTP authenticator sends numeric tx).
 	if err := c.ShouldBindJSON(&hysteria2AuthDto); err != nil {
+		proxy.SessionDiagnostic(0, 0, "request_invalid")
 		logrus.WithField("reason", "request_invalid").Warn("hysteria2_auth")
 		vo.Hysteria2AuthFail("", c)
 		return
 	}
 	if err := validate.Struct(hysteria2AuthDto); err != nil {
+		proxy.SessionDiagnostic(0, 0, "request_invalid")
 		logrus.WithField("reason", "request_invalid").Warn("hysteria2_auth")
 		vo.Hysteria2AuthFail("", c)
 		return
@@ -50,6 +53,7 @@ func Hysteria2Auth(c *gin.Context) {
 		if failure, ok := err.(*service.Hysteria2AuthError); ok {
 			reason = failure.Reason
 		}
+		proxy.SessionDiagnostic(0, 0, reason)
 		logrus.WithField("reason", reason).Warn("hysteria2_auth")
 		vo.Hysteria2AuthFail("", c)
 		return
@@ -61,6 +65,7 @@ func Hysteria2Auth(c *gin.Context) {
 		BaseEntity: entity.BaseEntity{Id: &id},
 		ConAt:      &now,
 	}); err != nil {
+		proxy.SessionDiagnostic(id, 0, "connection_time_update_failed")
 		logrus.WithFields(logrus.Fields{"reason": "connection_time_update_failed", "account_id": id}).Warn("hysteria2_auth")
 		vo.Hysteria2AuthFail("", c)
 		return

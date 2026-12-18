@@ -331,6 +331,9 @@ func (p *process) handleLogs(stdout, stderr io.ReadCloser) {
 				logger.Info(line)
 			}
 		case line, ok := <-stderrChan:
+			if ok && consumeSessionEvent(line) {
+				break
+			}
 			if !ok {
 				stderrChan = nil
 			} else {

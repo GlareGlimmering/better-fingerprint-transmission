@@ -16,7 +16,7 @@
         <el-switch v-model="replaceLocalKey" :active-text="t('xray.replaceLocalKey')" @change="draft.publicKey = ''" />
       </el-form-item>
       <el-form-item v-if="!peer || replaceLocalKey" :label="$t('xray.peerLocalPublicKey')" required>
-        <el-input v-model="draft.publicKey" autocomplete="off" spellcheck="false" />
+        <el-input v-model="draft.publicKey" type="password" autocomplete="new-password" spellcheck="false" />
         <p v-if="peer" class="hui-section-description">{{ t("xray.replaceLocalKeyHelp") }}</p>
       </el-form-item>
       <el-form-item v-if="peer?.tunnelIPv4" :label="$t('xray.peerTunnelAddress')">

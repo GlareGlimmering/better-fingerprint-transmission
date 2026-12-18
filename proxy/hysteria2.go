@@ -38,6 +38,7 @@ func (h *Hysteria2Process) LastStartupOutput() string {
 }
 
 func (h *Hysteria2Process) StartHysteria2() error {
+	startDiagnostics()
 	if err := hysteria2AccessLogger.initialize(); err != nil {
 		// Access logging must never interrupt proxy service, but initialization
 		// failures must be visible before the first client request arrives.
@@ -51,6 +52,7 @@ func (h *Hysteria2Process) StartHysteria2() error {
 	// independent of command-line flag placement; the parser also supports the
 	// official console representation for compatibility.
 	env := []string{
+		"BFT_SESSION_DIAGNOSTICS=1",
 		"HYSTERIA_LOG_LEVEL=debug",
 		"HYSTERIA_LOG_FORMAT=json",
 	}
