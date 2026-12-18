@@ -76,6 +76,7 @@ def prepare(args):
         info["reviewedBFTCommit"] = args.candidate
     elif upstream == approved["upstreamCommit"]:
         commit = baseline
+        info["reviewedBFTCommit"] = base
     else:
         merge = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", baseline, upstream],
                                cwd=source, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -112,12 +113,14 @@ def verify(args):
     staging = work / "staging"
     staging.mkdir()
     binary = staging / "bft-core-linux-amd64"
-    version, commit = info["version"], info["commit"]
+    # The synthetic snapshot is only for merging and checking the source tree.
+    # Reproduce the release binary with the reviewed monorepo revision.
+    version, commit = info["version"], info.get("reviewedBFTCommit", info["commit"])
     compiler = capture(["go", "env", "GOVERSION"], source)
     venv = work / "python"
     subprocess.run(["uv", "sync", "--locked"], cwd=source,
                    env=dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv), UV_COMPILE_BYTECODE="1"), check=True)
-    env = dict(os.environ, GOOS="linux", GOARCH="amd64", CGO_ENABLED="0",
+    env = dict(os.environ, GOOS="linux", GOARCH="amd64", GOAMD64="v1", CGO_ENABLED="0",
                PATH=str(venv / "bin") + os.pathsep + os.environ["PATH"])
     module = "github.com/apernet/hysteria/app/v2/cmd"
     subprocess.run(["go", "build", "-buildvcs=false", "-trimpath",
@@ -139,7 +142,7 @@ def verify(args):
     with binary.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     (staging / "SHA256SUMS").write_text(f"{digest}  {binary.name}\n", encoding="utf-8")
-    write_json(staging / "candidate.json", {**info, **expected, "status": "kernel-tests-passed", "goVersion": compiler, "sha256": digest})
+    write_json(staging / "candidate.json", {**info, "snapshotCommit": info["commit"], **expected, "status": "kernel-tests-passed", "goVersion": compiler, "sha256": digest})
     staging.rename(work / "verified")
     print(f"Kernel tests passed: {digest}  {binary.name}")
     return 0

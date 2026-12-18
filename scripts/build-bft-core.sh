@@ -24,7 +24,7 @@ test -z "$(git status --porcelain --untracked-files=all -- kernel)"
 source=$(mktemp -d)
 trap 'rm -rf -- "$source"' EXIT
 git archive "${commit}:kernel" | tar -xf - -C "$source"
-export CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOTOOLCHAIN=go1.26.0
+export CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOTOOLCHAIN=go1.27.5
 mkdir -p "$(dirname "$output")"
 module=github.com/apernet/hysteria/app/v2/cmd
 (
