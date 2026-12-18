@@ -130,6 +130,12 @@ func (s *serverImpl) handleClient(conn *quic.Conn) {
 		StreamDispatcher: handler.ProxyStreamHijacker,
 	}
 	err := h3s.ServeQUICConn(conn)
+	// HTTP/3 may normalize H3_NO_ERROR to nil. Capture the transport
+	// cause before our own CloseWithError can overwrite the observation.
+	cause := err
+	if cause == nil {
+		cause = context.Cause(conn.Context())
+	}
 	_ = conn.CloseWithError(closeErrCodeOK, "")
 	handler.authMutex.Lock()
 	if handler.releaseBandwidth != nil {
@@ -140,7 +146,7 @@ func (s *serverImpl) handleClient(conn *quic.Conn) {
 	}
 	// If the client is authenticated, we need to log the disconnect event
 	if handler.authenticated {
-		handler.event(disconnectReason(err))
+		handler.event(disconnectReason(cause))
 		if tl := s.config.TrafficLogger; tl != nil && handler.releaseAdmission == nil {
 			tl.LogOnlineState(handler.authID, false)
 		}
