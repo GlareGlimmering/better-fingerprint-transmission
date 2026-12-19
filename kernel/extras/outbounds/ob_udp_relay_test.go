@@ -80,3 +80,15 @@ func TestLocalUDPRelayRequiresDistinctClientAddrAndLoopback(t *testing.T) {
 	require.NoError(t, outbound.CheckUDP(&AddrEx{Host: "198.18.0.1", Port: 9000}))
 	require.ErrorIs(t, outbound.CheckUDP(&AddrEx{Host: "127.0.0.1", Port: 51820}), errUDPRelayTarget)
 }
+
+func TestFixedMappedTarget(t *testing.T) {
+	ob, err := NewMappedUDPRelayOutbound("192.0.2.10:51820", "198.19.1.2:9000")
+	require.NoError(t, err)
+	r := ob.(*udpRelayOutbound)
+	require.Equal(t, "192.0.2.10:51820", r.endpoint.String())
+	require.NoError(t, r.CheckUDP(&AddrEx{Host: "198.19.1.2", Port: 9000}))
+	require.Error(t, r.CheckUDP(&AddrEx{Host: "192.0.2.10", Port: 51820}))
+	require.Error(t, r.CheckUDP(&AddrEx{Host: "198.19.1.2", Port: 9001}))
+	_, err = NewMappedUDPRelayOutbound("192.0.2.10:51820", "10.0.0.1:9000")
+	require.Error(t, err)
+}

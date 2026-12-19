@@ -21,6 +21,23 @@ func NewUDPRelayOutbound(addr string) (PluggableOutbound, error) {
 	return &udpRelayOutbound{endpoint: endpoint, clientAddr: endpoint}, nil
 }
 
+// NewMappedUDPRelayOutbound keeps legacy loopback mappings and allows a
+// dedicated benchmark-network target for a fixed remote endpoint.
+func NewMappedUDPRelayOutbound(addr, clientAddr string) (PluggableOutbound, error) {
+	endpoint, err := parseUDPRelayAddr(addr)
+	if err != nil {
+		return nil, err
+	}
+	if endpoint.Addr().IsLoopback() {
+		return NewLocalUDPRelayOutbound(addr, clientAddr)
+	}
+	target, err := parseUDPRelayAddr(clientAddr)
+	if err != nil || !netip.MustParsePrefix("198.18.0.0/15").Contains(target.Addr()) || target.Addr() == endpoint.Addr() {
+		return nil, errors.New("fixed relay requires a distinct logical clientAddr in 198.18.0.0/15")
+	}
+	return &udpRelayOutbound{endpoint: endpoint, clientAddr: target}, nil
+}
+
 // NewLocalUDPRelayOutbound maps exactly one client address to a loopback peer.
 func NewLocalUDPRelayOutbound(addr, clientAddr string) (PluggableOutbound, error) {
 	endpoint, err := parseUDPRelayAddr(addr)

@@ -1482,7 +1482,7 @@ func (c *serverConfig) outboundEntries() ([]outbounds.OutboundEntry, error) {
 						err = configError{Field: "outbounds.udpRelay.addr", Err: err}
 					}
 				} else {
-					ob, err = outbounds.NewLocalUDPRelayOutbound(entry.UDPRelay.Addr, entry.UDPRelay.ClientAddr)
+					ob, err = outbounds.NewMappedUDPRelayOutbound(entry.UDPRelay.Addr, entry.UDPRelay.ClientAddr)
 					if err != nil {
 						err = configError{Field: "outbounds.udpRelay", Err: err}
 					}
