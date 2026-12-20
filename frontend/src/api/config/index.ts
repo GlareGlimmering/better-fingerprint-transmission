@@ -204,6 +204,7 @@ export function readACMEDNSValueApi(provider: string, key: string): AxiosPromise
 }
 
 export interface LocalExitPeerDraft {
+  requestedIPv4?: string;
   name: string;
   publicKey: string;
   sources: string[];
@@ -219,7 +220,8 @@ export interface LocalExitInventory {
   ready: boolean;
   reason?: string;
   keySet: boolean;
-  target?: string;
+  targets: Record<string, string>;
+  tunnel: string;
   peers: LocalExitPeer[];
 }
 export function listLocalExitPeersApi(): AxiosPromise<LocalExitInventory> {

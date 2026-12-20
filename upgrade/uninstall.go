@@ -18,6 +18,7 @@ import (
 
 	"h-ui/deploy"
 	"h-ui/model/constant"
+	"h-ui/service/localexit"
 )
 
 const cliLinkPath = "/usr/local/bin/bft"
@@ -418,6 +419,11 @@ func applyUninstall(opts Options, plan uninstallPlan, run uninstallExec) error {
 		}
 	}
 	for _, unit := range plan.services {
+		if unit.name == deploy.ExitService && unit.path == "/etc/systemd/system/"+deploy.ExitService {
+			if err := localexit.RemoveHostInclude("/etc/nftables.conf"); err != nil {
+				return err
+			}
+		}
 		if _, err := os.Lstat(unit.path); err == nil {
 			if err := control("systemctl", "disable", unit.name); err != nil {
 				return err

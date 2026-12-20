@@ -90,6 +90,7 @@ export default {
     replaceLocalKey: "更换 BFT Local 公钥",
     replaceLocalKeyHelp: "在软路由生成新密钥对，只粘贴公钥。保存后旧公钥失效，本机 Exit 将重新加载，其他 Peer 可能短暂重连。Exit 密钥和隧道地址保持不变。",
     peerLocalPublicKey: "BFT Local 公钥",
+    tunnelEditHelp: "入口 {tunnel}。请选同网段未占用的地址，修改后需同步更新 BFT Local。",
     peerTunnelAddress: "分配的隧道 IPv4",
     localExitIPv4: "BFT Exit IPv4",
     localExitUDPPort: "BFT Local Exit UDP 端口",

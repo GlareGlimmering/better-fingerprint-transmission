@@ -170,7 +170,7 @@ func loadNetwork() (Settings, netip.Prefix, []Peer, string, error) {
 	fmt.Fprintf(&wg, "[Interface]\nPrivateKey = %s\nListenPort = %d\n", key, Port)
 	for _, peer := range peers {
 		address, err := netip.ParseAddr(peer.TunnelIPv4)
-		if err != nil || !(usableIPv4(pool, address) || (privateTunnelRange.Contains(address) && !pool.Contains(address))) || routes[peer.TunnelIPv4] {
+		if err != nil || address == pool.Addr() || !(usableIPv4(pool, address) || (privateTunnelRange.Contains(address) && !pool.Contains(address))) || routes[peer.TunnelIPv4] {
 			return settings, pool, nil, "", errors.New("duplicate or invalid allocated tunnel IPv4")
 		}
 		routes[peer.TunnelIPv4] = true

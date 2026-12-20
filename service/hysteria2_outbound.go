@@ -433,8 +433,8 @@ func validateOutboundEntry(entry bo.ServerConfigOutboundEntry) error {
 		}
 		if logical := entry.UDPRelay.ClientAddr; logical != "" {
 			client, err := netip.ParseAddrPort(logical)
-			if err != nil || !addr.Addr().IsLoopback() || !mappedRelayTargets.Contains(client.Addr()) || client.Port() == 0 {
-				return fmt.Errorf("outbound %q requires a loopback endpoint and a separate logical IPv4 target", name)
+			if err != nil || client.Addr() == addr.Addr() || !mappedRelayTargets.Contains(client.Addr()) || (!addr.Addr().IsLoopback() && client.Addr() == localTargetIP) || client.Port() == 0 {
+				return fmt.Errorf("outbound %q requires a separate logical IPv4 target", name)
 			}
 		}
 	case "http":

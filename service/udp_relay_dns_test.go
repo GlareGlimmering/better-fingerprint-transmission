@@ -24,10 +24,15 @@ func TestDNSRelayAllocationEditingAndExport(t *testing.T) {
 	}
 	change("", "fixed", "198.18.0.2:1234")
 	change("", "nat", "192.0.2.15:1122")
+	target := cfg.Outbounds[1].UDPRelay.ClientAddr
+	change("nat", "nat", "192.0.2.33:53000")
+	if target == "" || target == localExitTarget || cfg.Outbounds[1].UDPRelay.ClientAddr != target {
+		t.Fatal("unstable fixed relay")
+	}
 	change("nat", "nat", "Exit.Example.com.:51824")
 	change("", "next", "second.example.com:65535")
-	target := "198.18.0.3:9000"
-	if cfg.Outbounds[1].UDPRelay.ClientAddr != target || cfg.Outbounds[2].UDPRelay.ClientAddr != "198.18.0.4:9000" {
+	other := cfg.Outbounds[2].UDPRelay.ClientAddr
+	if cfg.Outbounds[1].UDPRelay.ClientAddr != target || other == target || other == "" {
 		t.Fatal("target collision or client override")
 	}
 	change("nat", "nat", "alt.example.com:1")
@@ -55,7 +60,7 @@ func TestDNSRelayAllocationEditingAndExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := json.Marshal(profile)
-	if strings.Contains(string(data), r.Host) || profile.Inbounds[0].OverrideAddress != "198.18.0.3" || profile.Inbounds[0].OverridePort != 9000 {
+	if strings.Contains(string(data), r.Host) || profile.Inbounds[0].OverrideAddress != strings.Split(target, ":")[0] || profile.Inbounds[0].OverridePort != 9000 {
 		t.Fatal("wrong Local target")
 	}
 	if changeFixedUDPRelay(&cfg, "nat", nil, []entity.Account{account}) == nil {
@@ -64,7 +69,7 @@ func TestDNSRelayAllocationEditingAndExport(t *testing.T) {
 	if err := changeFixedUDPRelay(&cfg, "nat", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Outbounds[0].UDPRelay.Addr != "198.18.0.2:1234" || cfg.Outbounds[1].UDPRelay.ClientAddr != "198.18.0.4:9000" {
+	if cfg.Outbounds[0].UDPRelay.Addr != "198.18.0.2:1234" || cfg.Outbounds[1].UDPRelay.ClientAddr != other {
 		t.Fatal("unrelated relay changed")
 	}
 }
@@ -107,5 +112,16 @@ func TestDNSRelayValidationAndKernelGate(t *testing.T) {
 		if err := validateUDPRelayKernel(cfg, binary); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestLegacyFixedTargetContinuity(t *testing.T) {
+	name, kind := "old", "udpRelay"
+	cfg := bo.Hysteria2ServerConfig{Outbounds: []bo.ServerConfigOutboundEntry{{Name: &name, Type: &kind, UDPRelay: &bo.ServerConfigOutboundUDPRelay{Addr: "192.0.2.2:1234"}}}}
+	if err := changeFixedUDPRelay(&cfg, name, &FixedUDPRelay{Name: "keep", Addr: "192.0.2.2:1234"}, nil); err != nil || cfg.Outbounds[0].UDPRelay.ClientAddr != "" {
+		t.Fatal("legacy target changed", err)
+	}
+	if err := changeFixedUDPRelay(&cfg, "keep", &FixedUDPRelay{Name: "keep", Addr: "192.0.2.3:1235"}, nil); err != nil || cfg.Outbounds[0].UDPRelay.ClientAddr == "" {
+		t.Fatal("new target missing", err)
 	}
 }

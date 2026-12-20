@@ -1,6 +1,7 @@
 package localexit
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,6 +84,9 @@ func Setup(check bool) error {
 	if err != nil {
 		return err
 	}
+	if err = configureHost(true); err != nil {
+		return err
+	}
 	if installed {
 		_, pool, peers, _, err := loadNetwork()
 		if err != nil {
@@ -103,7 +107,14 @@ func Setup(check bool) error {
 		if err != nil {
 			return err
 		}
-		pool := netip.MustParsePrefix("10.77.0.1/24")
+		all, err := networkCommand("", "ip", "-4", "-j", "route", "show", "table", "all")
+		if err != nil {
+			return err
+		}
+		pool, err := selectTunnel(all)
+		if err != nil {
+			return err
+		}
 		if err = preflightNetwork(pool, nil); err != nil {
 			return err
 		}
@@ -116,11 +127,19 @@ func Setup(check bool) error {
 	if check {
 		return nil
 	}
+	if err = configureHost(false); err != nil {
+		return err
+	}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", "--now", deploy.ExitService}, {"is-active", "--quiet", deploy.ExitService}} {
 		cmd := exec.Command("systemctl", args...)
 		cmd.Stderr = os.Stderr
 		if err = cmd.Run(); err != nil {
 			return fmt.Errorf("local Exit %s: %w; check journalctl -u %s and retry bft setup-local-exit", args[0], err, deploy.ExitService)
+		}
+	}
+	if installed && link {
+		if _, err := networkCommand("", "systemctl", "reload", deploy.ExitService); err != nil {
+			return err
 		}
 	}
 	fmt.Println("Local BFT Exit is active. Existing keys and Peers are preserved.")
@@ -164,4 +183,50 @@ func writeInitialState(settings Settings) error {
 	}
 	complete = true
 	return nil
+}
+
+func selectTunnel(data []byte) (netip.Prefix, error) {
+	var routes []struct {
+		Dst string `json:"dst"`
+	}
+	if err := json.Unmarshal(data, &routes); err != nil {
+		return netip.Prefix{}, err
+	}
+	var busy [65536]bool
+	busy[77<<8] = true
+	for _, r := range routes {
+		if r.Dst == "" || r.Dst == "default" || r.Dst == "0.0.0.0/0" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(r.Dst)
+		if err != nil {
+			ip, e := netip.ParseAddr(r.Dst)
+			if e != nil {
+				return netip.Prefix{}, err
+			}
+			prefix = netip.PrefixFrom(ip, 32)
+		}
+		if !prefix.Overlaps(privateTunnelRange) {
+			continue
+		}
+		if prefix.Bits() <= 8 {
+			return netip.Prefix{}, errors.New("host routes cover 10.0.0.0/8")
+		}
+		b := prefix.Masked().Addr().As4()
+		start := int(b[1])<<8 | int(b[2])
+		for i := start; i < start+(1<<max(0, 24-prefix.Bits())); i++ {
+			busy[i] = true
+		}
+	}
+	var seed [2]byte
+	if _, err := rand.Read(seed[:]); err != nil {
+		return netip.Prefix{}, err
+	}
+	for n := 0; n < len(busy); n++ {
+		i := (int(seed[0])<<8 + int(seed[1]) + n) % len(busy)
+		if !busy[i] {
+			return netip.PrefixFrom(netip.AddrFrom4([4]byte{10, byte(i >> 8), byte(i), 1}), 24), nil
+		}
+	}
+	return netip.Prefix{}, errors.New("no available local Exit /24")
 }

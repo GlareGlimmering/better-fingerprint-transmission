@@ -90,6 +90,7 @@ export default {
     replaceLocalKey: "Сменить открытый ключ BFT Local",
     replaceLocalKeyHelp: "Создайте пару ключей на роутере и вставьте только открытый ключ. При сохранении старый ключ перестанет действовать, а локальный Exit перезагрузится. Другие пиры могут переподключиться. Ключ Exit и адрес туннеля сохранятся.",
     peerLocalPublicKey: "Публичный ключ BFT Local",
+    tunnelEditHelp: "Шлюз {tunnel}. Выберите свободный адрес в этой подсети и обновите BFT Local после сохранения.",
     peerTunnelAddress: "Назначенный IPv4 туннеля",
     localExitIPv4: "IPv4 BFT Exit",
     localExitUDPPort: "UDP-порт BFT Local Exit",

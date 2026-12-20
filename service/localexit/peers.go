@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/netip"
 	"slices"
 	"strings"
@@ -17,9 +18,10 @@ import (
 const MaxSources = 32
 
 type PeerDraft struct {
-	Name      string   `json:"name"`
-	PublicKey string   `json:"publicKey"`
-	Sources   []string `json:"sources"`
+	RequestedIPv4 string   `json:"requestedIPv4,omitempty"`
+	Name          string   `json:"name"`
+	PublicKey     string   `json:"publicKey"`
+	Sources       []string `json:"sources"`
 }
 
 type Peer struct {
@@ -115,6 +117,15 @@ func EditPeer(peers []Peer, previousID string, draft PeerDraft, tunnel netip.Pre
 		canonical = append(canonical, prefix.String())
 	}
 
+	requested := strings.TrimSpace(draft.RequestedIPv4)
+	draft.RequestedIPv4 = ""
+	if requested != "" && requested != p.TunnelIPv4 {
+		a := netipAddr(requested)
+		if index < 0 || !usableIPv4(tunnel, a) || a == tunnel.Addr() || usedTunnel[a] || usedSources[a] {
+			return nil, p, fmt.Errorf("choose an unused tunnel IPv4 in %s excluding gateway %s", tunnel.Masked(), tunnel.Addr())
+		}
+		p.TunnelIPv4 = requested
+	}
 	if index < 0 {
 		if len(peers) >= 128 {
 			return nil, p, errors.New("local Exit supports at most 128 Peers")
@@ -158,16 +169,18 @@ func netipAddr(value string) netip.Addr {
 }
 
 func randomTunnelIPv4(tunnel netip.Prefix, usedTunnel, usedSources map[netip.Addr]bool) (string, error) {
-	for i := 0; i < 128; i++ {
-		var sample [4]byte
-		if _, err := rand.Read(sample[1:]); err != nil {
-			return "", err
-		}
-		sample[0] = 10
-		addr := netip.AddrFrom4(sample)
-		if sample[3] != 0 && sample[3] != 255 && !tunnel.Contains(addr) && !usedTunnel[addr] && !usedSources[addr] {
-			return addr.String(), nil
+	var free []netip.Addr
+	for a := tunnel.Masked().Addr().Next(); usableIPv4(tunnel, a); a = a.Next() {
+		if a != tunnel.Addr() && !usedTunnel[a] && !usedSources[a] {
+			free = append(free, a)
 		}
 	}
-	return "", errors.New("could not allocate a distinct local Exit tunnel IPv4")
+	if len(free) == 0 {
+		return "", errors.New("local Exit tunnel pool exhausted")
+	}
+	i, err := rand.Int(rand.Reader, big.NewInt(int64(len(free))))
+	if err != nil {
+		return "", err
+	}
+	return free[i.Int64()].String(), nil
 }

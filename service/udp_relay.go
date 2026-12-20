@@ -59,12 +59,9 @@ func ListFixedUDPRelays() (FixedUDPRelayInventory, error) {
 		if isUDPRelay(entry) && entry.Name != nil && entry.UDPRelay != nil {
 			if !localExitOutboundMatches(entry, *entry.Name) {
 				relay := entry.UDPRelay
-				item := FixedUDPRelay{Name: *entry.Name, Addr: relay.Addr}
+				item := FixedUDPRelay{Name: *entry.Name, Addr: relay.Addr, ClientAddr: relay.ClientAddr}
 				if relay.Host != "" {
 					item.Addr = net.JoinHostPort(relay.Host, strconv.Itoa(int(relay.Port)))
-					item.ClientAddr = relay.ClientAddr
-				} else if relay.ClientAddr != "" {
-					continue
 				}
 				list.Relays = append(list.Relays, item)
 			}
@@ -200,7 +197,7 @@ func changeFixedUDPRelay(config *bo.Hysteria2ServerConfig, previous string, next
 		if index < 0 {
 			return fmt.Errorf("UDP relay %q not found", previous)
 		}
-		if old := config.Outbounds[index].UDPRelay; old != nil && old.Host == "" && old.ClientAddr != "" {
+		if localExitOutboundMatches(config.Outbounds[index], *config.Outbounds[index].Name) {
 			return errors.New("a local Exit mapping must be changed through its peer manager")
 		}
 		if next == nil && OutboundInUse(previous, accounts) {
@@ -218,20 +215,25 @@ func changeFixedUDPRelay(config *bo.Hysteria2ServerConfig, previous string, next
 		if err != nil || number == 0 {
 			return errors.New("UDP relay port must be between 1 and 65535")
 		}
-		// Never accept a client-supplied logical target. Only a previous DNS
-		// mapping can carry one forward across endpoint and name changes.
 		relay = &bo.ServerConfigOutboundUDPRelay{Host: strings.ToLower(strings.TrimSuffix(host, ".")), Port: uint16(number)}
-		if index >= 0 {
-			if old := config.Outbounds[index].UDPRelay; old != nil && old.Host != "" {
-				relay.ClientAddr = old.ClientAddr
-			}
+	}
+	// Keep the legacy direct target on unrelated edits, including renames.
+	if index >= 0 {
+		old := config.Outbounds[index].UDPRelay
+		if old != nil {
+			relay.ClientAddr = old.ClientAddr
 		}
-		if relay.ClientAddr == "" {
-			relay.ClientAddr, err = allocateRelayTarget(config.Outbounds)
-			if err != nil {
-				return err
-			}
+	}
+	if ep, err := netip.ParseAddrPort(relay.Addr); err == nil && ep.Addr().IsLoopback() && (index < 0 || config.Outbounds[index].UDPRelay == nil || config.Outbounds[index].UDPRelay.Addr != relay.Addr) {
+		return errors.New("use the local Exit peer manager for loopback")
+	}
+	if relay.ClientAddr == "" && (index < 0 || config.Outbounds[index].UDPRelay == nil || config.Outbounds[index].UDPRelay.Addr != relay.Addr) {
+		endpoint, _ := netip.ParseAddrPort(relay.Addr)
+		target, err := allocateRelayTarget(config.Outbounds, endpoint.Addr())
+		if err != nil {
+			return err
 		}
+		relay.ClientAddr = target
 	}
 	entry := bo.ServerConfigOutboundEntry{Name: &name, Type: &kind, UDPRelay: relay}
 	if err := validateOutboundEntry(entry); err != nil {
@@ -303,9 +305,9 @@ func validateUDPRelayKernel(config bo.Hysteria2ServerConfig, kernelPath string) 
 		if !isUDPRelay(entry) || entry.UDPRelay == nil {
 			continue
 		}
-		if entry.UDPRelay.Host != "" {
+		if entry.UDPRelay.Host != "" || (entry.UDPRelay.ClientAddr != "" && entry.Name != nil && !localExitOutboundMatches(entry, *entry.Name)) {
 			if !caps.supportsDNS() {
-				return errors.New("domain relays require a paired BFT Core with udpRelayDNS: 1 and udpRelayClientAddr: 1")
+				return errors.New("mapped remote relays require a paired BFT Core with udpRelayDNS: 1 and udpRelayClientAddr: 1")
 			}
 			return verifyPairedCore(kernelPath)
 		}

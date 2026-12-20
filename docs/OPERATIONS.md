@@ -22,9 +22,17 @@ ip -4 route show default
 sysctl net.ipv4.ip_forward
 ```
 
-Use one IPv4 uplink, a kernel with WireGuard support, an unused
-`10.77.0.0/24` network and UDP 51821 available locally. New Peers use
+Use one IPv4 uplink, a kernel with WireGuard support, a free
+`/24` in `10.0.0.0/8` and UDP 51821 available locally. New Peers use
 independent local ports in 51822–51949. Do not expose these ports on WAN.
+Setup selects a random subnet outside host routes and the legacy 10.77.0.0/24.
+Existing subnets and assigned addresses are retained. Copy each Peer's own Local
+forwarding target. After manually editing a tunnel IPv4, also update BFT Local.
+New fixed and DNS routes share the logical address pool with local Peers.
+A legacy fixed route gets its first virtual target on endpoint change. Copy that
+target once. Independent Relays allocate independently, so check for conflicts
+before combining them on one router.
+
 Review the host firewall before enabling IPv4 forwarding. On a dedicated
 host where forwarding is appropriate and not already persistent, run:
 
@@ -33,12 +41,16 @@ printf 'net.ipv4.ip_forward = 1\n' | sudo tee /etc/sysctl.d/90-bft-local-exit.co
 sudo sysctl -p /etc/sysctl.d/90-bft-local-exit.conf
 ```
 
-This host-wide setting is operator managed. The installer and uninstaller
-leave it unchanged. On a fresh system, use the verified installer from the
+The installer checks required tools and installs missing packages via APT on
+Debian/Ubuntu. Even with an offline panel bundle, missing OS packages require
+a configured package source or local cache. On a dedicated host you may explicitly
+enable persistent host forwarding with
+`sudo env BFT_ENABLE_FORWARDING=1 bash install.sh --with-local-exit`.
+The uninstaller leaves that host-wide setting unchanged. On a fresh system, use the verified installer from the
 same release as the target and supply the exact release tag:
 
 ```bash
-sudo bash bft-install.sh --version v3.0.0 --with-local-exit
+sudo bash bft-install.sh --version v3.0.2 --with-local-exit
 ```
 
 On an existing installation with the setup command, including a panel
@@ -115,7 +127,17 @@ The existing uploaded VLESS CA becomes the shared CA. Existing HY2 certificates 
 
 ## Host forwarding for local Exit
 
-Starting with v3.0.1-rc.1, a host running nftables can delegate interface membership to the Exit service. The installer does not rewrite the host firewall. A host that drops forwarded packets may allow a WireGuard handshake while blocking all traffic through the tunnel.
+On hosts with a standard empty default-drop `inet filter forward` chain and a
+persistent ruleset beginning with `flush ruleset`, setup appends one marked
+include to /etc/nftables.conf. It authorizes enabled Peer source addresses
+on their own interfaces to the configured WAN, and only established/related
+return traffic. The earlier BFT chain still rejects private destinations.
+Use `sudo bft setup-local-exit --check` and then `sudo bft setup-local-exit`
+to enroll existing installations. This reloads the local Exit and temporarily
+interrupts its handshakes. The managed include is removed at uninstall.
+Use `sudo nft list chain inet filter forward` for the two rule counters
+and compare them before and after a real transfer. A recent handshake alone
+does not prove forwarding. For custom firewalls use explicit delegation below. A host that drops forwarded packets may allow a WireGuard handshake while blocking all traffic through the tunnel.
 
 For a dedicated host using a persistent `inet filter` table, add the following set and chain inside that table. Replace `ens7` with the actual IPv4 uplink. In the existing forward chain, add `jump bft_relay_local_forward` before the relevant drop. Keep other host restrictions in effect.
 

@@ -17,15 +17,6 @@
     </el-alert>
     <el-alert v-if="!visible && error" type="error" :closable="false" :title="error" />
     <div class="local-exit-body">
-      <section v-if="inventory?.target" class="exit-connection">
-        <div>
-          <h3>{{ t("xray.relayLocalTarget") }}</h3>
-          <small>{{ t("xray.forLocal") }}</small>
-        </div>
-        <button type="button" class="target-copy" :aria-label="t('common.copy') + ' ' + inventory.target" @click="copyValue(inventory.target)">
-          <code>{{ inventory.target }}</code><i-ep-copy-document />
-        </button>
-      </section>
       <p v-if="inventory?.ready && !inventory.peers.length" class="empty">{{ t('xray.peerEmpty') }}</p>
       <ul v-loading="loading && !inventory" class="peer-list">
         <li v-for="peer in inventory?.peers ?? []" :key="peer.id" class="peer-entry">
@@ -37,6 +28,12 @@
           </header>
           <div class="handoff">
           <dl>
+            <div v-if="inventory?.targets[peer.id]">
+              <dt>{{ t("xray.relayLocalTarget") }} · {{ t("xray.forLocal") }}</dt>
+              <dd><button type="button" class="target-copy" @click="copyValue(inventory.targets[peer.id])">
+                <code>{{ inventory.targets[peer.id] }}</code><i-ep-copy-document />
+              </button></dd>
+            </div>
             <div>
               <dt>{{ $t("xray.peerTunnelAddress") }}</dt>
               <dd><button type="button" class="hui-edit-value" :aria-label="$t('common.copy') + ' ' + peer.tunnelIPv4" @click="copyValue(peer.tunnelIPv4)"><code>{{ peer.tunnelIPv4 }}</code></button></dd>
@@ -65,7 +62,7 @@
       <p v-if="inventory?.keySet" class="hui-section-description footnote">{{ t("xray.localStorage") }} {{ t("xray.noHandshake") }}</p>
     </div>
   </el-card>
-  <LocalExitPeerEditor v-model:visible="visible" :peer="editing" @rotate="rotateKey" :saving="saving" :save-error="error"
+  <LocalExitPeerEditor v-model:visible="visible" :peer="editing" :tunnel="inventory?.tunnel" @rotate="rotateKey" :saving="saving" :save-error="error"
     :impact="editing ? impact(editing.id) : t('xray.restartImpact')"
     :unavailable-reason="inventory?.ready ? '' : inventory?.reason || $t('xray.localExitUnavailable')" @save="save" />
 </template>

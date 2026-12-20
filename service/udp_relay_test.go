@@ -150,16 +150,31 @@ func TestChangeFixedUDPRelayOnFreshInstall(t *testing.T) {
 	}
 
 	relay := &FixedUDPRelay{Name: "WG", Addr: "192.0.2.10:51820"}
+	if ChangeFixedUDPRelay("", relay) == nil {
+		t.Fatal("legacy core accepted mapped fixed endpoint")
+	}
+	binary := os.Getenv("BFT_CORE_TEST_BINARY")
+	if binary == "" {
+		return
+	} // release integration supplies the paired executable
+	dataCore, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(kernel, dataCore, 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := ChangeFixedUDPRelay("", relay); err != nil {
 		t.Fatalf("save relay before configuring transport: %v", err)
 	}
 	inventory, err := ListFixedUDPRelays()
-	if err != nil || !inventory.Supported || len(inventory.Relays) != 1 || inventory.Relays[0] != *relay {
+	if err != nil || !inventory.Supported || len(inventory.Relays) != 1 || inventory.Relays[0].Addr != relay.Addr || inventory.Relays[0].Name != relay.Name || inventory.Relays[0].ClientAddr == "" {
 		t.Fatalf("unexpected persisted relay inventory: %+v, %v", inventory, err)
 	}
 	if _, err := os.Stat(constant.Hysteria2ConfigPath); !os.IsNotExist(err) {
 		t.Fatalf("saving the relay should not create a runtime YAML: %v", err)
 	}
+	relay.ClientAddr = inventory.Relays[0].ClientAddr
 	config, err := GetHysteria2Config()
 	if err != nil {
 		t.Fatal(err)
@@ -228,6 +243,9 @@ func TestChangeFixedUDPRelayOnFreshInstall(t *testing.T) {
 	check()
 	if ChangeFixedUDPRelay(renamed.Name, nil) == nil {
 		t.Fatal("deleted renamed relay in use")
+	}
+	if err = os.WriteFile(kernel, []byte(kernelScript), 0700); err != nil {
+		t.Fatal(err)
 	}
 	if ChangeFixedUDPRelay(renamed.Name, &FixedUDPRelay{Name: "DNS", Addr: "exit.example.test:40461"}) == nil {
 		t.Fatal("old kernel accepted DNS")

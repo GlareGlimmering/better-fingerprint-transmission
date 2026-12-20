@@ -32,7 +32,7 @@ to select the newest RC. Existing installations are upgraded in place. The
 panel always listens on port 8000. Use --migrate-v1 with an exact v2
 version for legacy fixtures. Install BFT on a fresh system.
 --with-local-exit also sets up the optional local WireGuard service on
-a fresh host. Requires iproute2, nftables, wireguard-tools and IPv4 forwarding.
+a fresh host. Missing tools are installed via APT. IPv4 forwarding must be enabled.
 For an existing panel run sudo bft setup-local-exit.
 EOF
 }
@@ -78,6 +78,40 @@ parse_args() {
   done
 }
 
+ensure_dependencies() {
+  local -a packages=()
+  command -v curl >/dev/null || packages+=(curl ca-certificates)
+  if ((with_local_exit)); then
+    if ! command -v ip >/dev/null || ! command -v ss >/dev/null; then packages+=(iproute2); fi
+    command -v nft >/dev/null || packages+=(nftables)
+    command -v wg >/dev/null || packages+=(wireguard-tools)
+    command -v sysctl >/dev/null || packages+=(procps)
+  fi
+  if ((${#packages[@]})); then
+    printf 'Missing dependencies: %s\n' "${packages[*]}"
+    command -v apt-get >/dev/null || fail "install the listed packages using the host package manager"
+    DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends --no-remove install "${packages[@]}" ||
+      (apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends --no-remove install "${packages[@]}") ||
+      fail "could not install dependencies; provide a reachable APT mirror or preinstall the listed packages"
+  fi
+}
+
+# Changing the host-wide forwarding policy needs explicit operator opt-in.
+prepare_forwarding() {
+  [[ $(cat /proc/sys/net/ipv4/ip_forward) == 1 ]] && return 0
+  [[ ${BFT_ENABLE_FORWARDING:-0} == 1 ]] || fail "IPv4 forwarding is off. On a dedicated host review the firewall, then use sudo env BFT_ENABLE_FORWARDING=1 bash install.sh --with-local-exit"
+  local conf=/etc/sysctl.d/90-bft-local-exit.conf
+  [[ ! -e "$conf" && ! -L "$conf" ]] || fail "review existing $conf before enabling forwarding"
+  command -v sysctl >/dev/null || fail "sysctl requires procps"
+  mkdir -p /etc/sysctl.d
+  (set -C; printf 'net.ipv4.ip_forward = 1\n' > "$conf") || fail "cannot create $conf"
+  if ! sysctl -p "$conf"; then
+    rm -- "$conf"
+    fail "cannot enable IPv4 forwarding"
+  fi
+  echo "Enabled host IPv4 forwarding in $conf. This host setting survives uninstall."
+}
+
 preflight_environment() {
   local effective_uid operating_system architecture systemd_dir
   if [[ "${HUI_INSTALLER_TEST:-0}" == "1" ]]; then
@@ -99,6 +133,7 @@ preflight_environment() {
   esac
   [[ -d "$systemd_dir" ]] || fail "systemd is not the active init system"
   if [[ "${HUI_INSTALLER_TEST:-0}" != "1" || "${HUI_TEST_SKIP_COMMANDS:-0}" != "1" ]]; then
+    if [[ "${HUI_INSTALLER_TEST:-0}" != "1" ]]; then ensure_dependencies; fi
     local command_name
     for command_name in curl sha256sum install mktemp systemctl sed grep awk head chmod mv dirname basename hostname sleep; do
       command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
@@ -409,6 +444,7 @@ main() {
   fi
   download_and_verify "$target" "$candidate" "$sums"
   if ((with_local_exit)); then
+    prepare_forwarding
     "$candidate" setup-local-exit --check || fail "local Exit preflight failed before panel installation"
   fi
 

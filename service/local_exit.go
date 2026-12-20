@@ -34,7 +34,8 @@ type LocalExitInventory struct {
 	Reason    string              `json:"reason,omitempty"`
 	Peers     []localexit.Peer    `json:"peers"`
 	KeySet    bool                `json:"keySet"`
-	Target    string              `json:"target,omitempty"`
+	Targets   map[string]string   `json:"targets"`
+	Tunnel    string              `json:"tunnel"`
 }
 
 type localExitSettings struct {
@@ -69,7 +70,7 @@ func ListLocalExitPeers() (LocalExitInventory, error) {
 	hysteria2ConfigApplyMutex.Lock()
 	defer hysteria2ConfigApplyMutex.Unlock()
 	list := LocalExitInventory{Peers: []localexit.Peer{}}
-	_, err := readLocalExitSettings()
+	settings, err := readLocalExitSettings()
 	if err != nil {
 		list.Reason = err.Error()
 		return list, nil
@@ -91,7 +92,17 @@ func ListLocalExitPeers() (LocalExitInventory, error) {
 			return list, err
 		}
 	}
-	list.KeySet, list.Target = true, localExitTarget
+	list.KeySet, list.Tunnel = true, settings.Tunnel
+	list.Targets = map[string]string{}
+	config, err := GetHysteria2Config()
+	if err != nil {
+		return list, err
+	}
+	for _, entry := range config.Outbounds {
+		if entry.Name != nil && localExitOutboundMatches(entry, *entry.Name) {
+			list.Targets[*entry.Name] = entry.UDPRelay.ClientAddr
+		}
+	}
 	caps := readUDPRelayCapabilities(util.GetHysteria2BinPath())
 	if caps.UDPRelay != 1 || caps.UDPRelayClientAddr != 1 {
 		list.Reason = "the installed Core does not support local Exit mapping"
@@ -189,9 +200,13 @@ func changeLocalExitPeer(previous string, draft *localexit.PeerDraft, rotate boo
 			}
 			if previous == "" {
 				name, kind := peer.ID, "udpRelay"
+				target, err := allocateRelayTarget(config.Outbounds)
+				if err != nil {
+					return err
+				}
 				config.Outbounds = append(config.Outbounds, bo.ServerConfigOutboundEntry{
 					Name: &name, Type: &kind,
-					UDPRelay: &bo.ServerConfigOutboundUDPRelay{Addr: peer.Endpoint(), ClientAddr: localExitTarget},
+					UDPRelay: &bo.ServerConfigOutboundUDPRelay{Addr: peer.Endpoint(), ClientAddr: target},
 				})
 			}
 		}
@@ -214,7 +229,7 @@ func changeLocalExitPeer(previous string, draft *localexit.PeerDraft, rotate boo
 }
 
 func localExitOutboundMatches(e bo.ServerConfigOutboundEntry, id string) bool {
-	if !isUDPRelay(e) || e.Name == nil || !strings.EqualFold(*e.Name, id) || e.UDPRelay == nil || e.UDPRelay.ClientAddr != localExitTarget {
+	if !isUDPRelay(e) || e.Name == nil || !strings.EqualFold(*e.Name, id) || e.UDPRelay == nil || e.UDPRelay.ClientAddr == "" {
 		return false
 	}
 	if e.UDPRelay.Addr == localExitAddress {

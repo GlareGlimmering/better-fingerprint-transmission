@@ -26,7 +26,7 @@ func TestEditPeerAllocatesAndPreservesIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if peer.Name != "Peer "+peer.TunnelIPv4 || !privateTunnelRange.Contains(netipAddr(peer.TunnelIPv4)) || pool.Contains(netipAddr(peer.TunnelIPv4)) ||
+	if peer.Name != "Peer "+peer.TunnelIPv4 || !privateTunnelRange.Contains(netipAddr(peer.TunnelIPv4)) || !pool.Contains(netipAddr(peer.TunnelIPv4)) ||
 		peer.Disabled || !slices.Equal(peer.Sources, []string{"192.168.10.140/32"}) {
 		t.Fatalf("invalid default Peer: %+v", peer)
 	}
@@ -78,5 +78,29 @@ func TestPeerRoutesPreserveLegacyAndAddRandomHostRoute(t *testing.T) {
 	peer.TunnelIPv4 = "10.77.0.2"
 	if got := peerRoutes(pool, peer); !slices.Equal(got, peer.Sources) {
 		t.Fatalf("wrong legacy routes: %v", got)
+	}
+}
+
+func TestEditTunnelAddress(t *testing.T) {
+	pool := netip.MustParsePrefix("10.1.2.1/24")
+	peers, p, err := EditPeer(nil, "", PeerDraft{PublicKey: fixtureKey(t)}, pool, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	peers, q, err := EditPeer(peers, "", PeerDraft{PublicKey: fixtureKey(t)}, pool, "")
+	if err != nil || q.TunnelIPv4 == p.TunnelIPv4 {
+		t.Fatal(err)
+	}
+	draft := p.PeerDraft
+	for _, ip := range []string{q.TunnelIPv4, "10.1.2.1", "10.1.2.0", "10.1.2.255", "10.2.2.2"} {
+		draft.RequestedIPv4 = ip
+		if _, _, err := EditPeer(peers, p.ID, draft, pool, ""); err == nil {
+			t.Fatal(ip)
+		}
+	}
+	draft.RequestedIPv4, _ = randomTunnelIPv4(pool, map[netip.Addr]bool{netipAddr(p.TunnelIPv4): true, netipAddr(q.TunnelIPv4): true}, nil)
+	updated, r, err := EditPeer(peers, p.ID, draft, pool, "")
+	if err != nil || r.TunnelIPv4 != draft.RequestedIPv4 || updated[1].TunnelIPv4 != q.TunnelIPv4 {
+		t.Fatal(err)
 	}
 }

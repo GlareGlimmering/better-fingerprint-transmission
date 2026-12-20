@@ -1,6 +1,7 @@
 package service
 
 import (
+	"crypto/rand"
 	"errors"
 	"net/netip"
 	"strings"
@@ -29,7 +30,7 @@ func relayTargetIP(relay *bo.ServerConfigOutboundUDPRelay) netip.Addr {
 }
 
 // Reserve the InnerBFT address even before the first local Peer exists.
-// Other legacy entries may share an endpoint, but DNS targets are exclusive.
+// Preserve shared legacy targets. New mappings must be exclusive.
 func validateRelayTargets(entries []bo.ServerConfigOutboundEntry) error {
 	used := make(map[netip.Addr]bool)
 	for _, entry := range entries {
@@ -37,28 +38,53 @@ func validateRelayTargets(entries []bo.ServerConfigOutboundEntry) error {
 			continue
 		}
 		ip := relayTargetIP(entry.UDPRelay)
-		dns := entry.UDPRelay.Host != ""
+		if entry.UDPRelay.ClientAddr != "" {
+			if addr, err := netip.ParseAddrPort(entry.UDPRelay.Addr); err == nil && mappedRelayTargets.Contains(addr.Addr()) {
+				if used[addr.Addr()] {
+					return errors.New("endpoint overlaps a logical target")
+				}
+				used[addr.Addr()] = false
+			}
+		}
+		dns := entry.UDPRelay.ClientAddr != "" && ip != localTargetIP
 		if prev, found := used[ip]; found && (prev || dns) {
-			return errors.New("DNS relay logical IPv4 target is already in use")
+			return errors.New("relay logical IPv4 target is already in use")
 		}
 		used[ip] = dns
 	}
 	return nil
 }
 
-func allocateRelayTarget(entries []bo.ServerConfigOutboundEntry) (string, error) {
+func allocateRelayTarget(entries []bo.ServerConfigOutboundEntry, avoid ...netip.Addr) (string, error) {
 	used := map[netip.Addr]bool{localTargetIP: true}
 	for _, entry := range entries {
 		if isUDPRelay(entry) && entry.UDPRelay != nil {
 			used[relayTargetIP(entry.UDPRelay)] = true
+			if addr, err := netip.ParseAddrPort(entry.UDPRelay.Addr); err == nil {
+				used[addr.Addr()] = true
+			}
 		}
 	}
-	for ip := mappedRelayTargets.Addr().Next(); ip != mappedRelayLast; ip = ip.Next() {
+	for _, addr := range avoid {
+		used[addr] = true
+	}
+	// Independent Relays should not all hand out the same first address.
+	var seed [3]byte
+	if _, err := rand.Read(seed[:]); err != nil {
+		return "", err
+	}
+	start := int(seed[0])<<16 | int(seed[1])<<8 | int(seed[2])
+	for i := 0; i < 1<<17; i++ {
+		n := (start + i) % (1 << 17)
+		ip := netip.AddrFrom4([4]byte{198, 18 + byte(n>>16), byte(n >> 8), byte(n)})
+		if ip == mappedRelayTargets.Addr() || ip == mappedRelayLast {
+			continue
+		}
 		if !used[ip] {
 			return netip.AddrPortFrom(ip, 9000).String(), nil
 		}
 	}
-	return "", errors.New("no free DNS relay logical IPv4 targets")
+	return "", errors.New("no free relay logical IPv4 targets")
 }
 
 // DNS eligibility is not a WireGuard handshake or a data-plane probe.

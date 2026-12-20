@@ -16,11 +16,11 @@ This repository is **BFT Relay**, the middle node in the three-part BFT system. 
 
 BFT Relay supports standard routes for existing clients and fixed UDP relays for WireGuard experiments. A fixed UDP relay is bound to its configured endpoint. If that endpoint is unavailable, its traffic stops without switching to a different route.
 
-## Stable baseline v3.0.1
+## Stable baseline v3.0.2
 
-[Stable release](https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/tag/v3.0.1) · [Operations](docs/OPERATIONS.md) · [Release assets and checksums](docs/OPERATIONS.md#verify-release-assets)
+[Stable release](https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/tag/v3.0.2) Â· [Operations](docs/OPERATIONS.md) Â· [Release assets and checksums](docs/OPERATIONS.md#verify-release-assets)
 
-Relay v3.0.1 ships the tested **BFT Core v1.6.0-trc.1** binary based on Hysteria v2.14.1. The stable Relay release preserves the original Core identifier and checksum. This release adds bounded session diagnostics, masked BFT Local public key replacement, and interface synchronization for hosts using the configured firewall set.
+Relay v3.0.2 ships the tested **BFT Core v1.6.0-trc.2** binary based on Hysteria v2.14.1. The stable Relay release preserves the original Core identifier and checksum. New routes use persistent Local forwarding targets. New local Exit installations choose a random available tunnel subnet. The installer can install missing dependencies via APT and integrate with a standard empty nftables forward chain that defaults to drop.
 
 ### Choose a route
 
@@ -48,17 +48,19 @@ sudo bash bft-install.sh
 3. Configure TLS in **Transport Management**. The first valid TLS save starts the transport on a fresh installation.
 4. Configure a route and bind a test account. Verify a real transfer. For WireGuard, also check the handshake and traffic in both directions. A healthy process or a successful DNS lookup alone cannot confirm the full path.
 
-## Upgrade to v3.0.1
+## Upgrade to v3.0.2
 
 **Use the target installer for the first upgrade from v2**, including v2.1.1-trc.6. Older v2 update commands reject v3 targets. Schedule a maintenance window and keep an independent backup of the database, configuration, binaries, units and any [local Exit state](docs/OPERATIONS.md#optional-local-exit). Older updaters may omit that state.
 
 ```sh
-curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v3.0.1/install.sh -o bft-v3-install.sh &&
-sudo bash bft-v3-install.sh --version v3.0.1 &&
+curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v3.0.2/install.sh -o bft-v3-install.sh &&
+sudo bash bft-v3-install.sh --version v3.0.2 &&
 bft version
 ```
 
 The installer runs the target updater with confirmation enabled automatically. It verifies the release pair, reuses a matching Core or replaces both components on supported installations. Keep the recovery snapshot. Active sessions can reconnect. If verification fails, check the installed versions and files before retrying.
+
+Existing local Exit hosts with an empty default-drop forward chain should rerun [local Exit setup](docs/OPERATIONS.md#optional-local-exit) after upgrading to register the managed firewall rules. Custom firewalls still require explicit integration.
 
 After the transition, use `sudo bft update` for stable updates within v3. To add the optional local Exit later, run `sudo bft setup-local-exit --check` followed by `sudo bft setup-local-exit` after preparing the host. To return to an earlier major version, restore its matching pre-upgrade snapshot.
 
@@ -66,7 +68,7 @@ After the transition, use `sudo bft update` for stable updates within v3. To add
 
 | Channel | Example | Intended use |
 | --- | --- | --- |
-| Stable | `v3.0.1` | Default updates and repeatable experiments |
+| Stable | `v3.0.2` | Default updates and repeatable experiments |
 | RC | `v3.0.1-rc.2` | Panel acceptance testing |
 | TRC | `v2.1.1-trc.6` | Explicit installation of paired transport candidates |
 

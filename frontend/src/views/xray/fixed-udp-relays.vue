@@ -54,7 +54,7 @@
       </el-table-column>
       <el-table-column v-if="hasDNS" :label="$t('xray.dnsStatus')" min-width="178">
         <template #default="{ row }">
-          <el-popover v-if="row.clientAddr" trigger="click" :width="300">
+          <el-popover v-if="isRelayDomain(row.addr.split(':')[0])" trigger="click" :width="300">
             <template #reference>
               <button type="button" class="dns-summary">
                 <el-tag :type="statusType(stateFor(row.name))">{{ $t('xray.dnsStates.' + stateFor(row.name)) }}</el-tag>
@@ -141,7 +141,7 @@ const saveError = ref("");
 const draft = reactive({ name: "", endpoint: "" });
 let pageClosed = false;
 
-const hasDNS = computed(() => inventory.value?.relays.some(r => r.clientAddr));
+const hasDNS = computed(() => inventory.value?.relays.some(r => isRelayDomain(r.addr.split(":")[0])));
 const endpointParts = computed(() => /^([^:]+):([0-9]{1,5})$/.exec(draft.endpoint.trim()));
 const parsedEndpoint = computed(() => endpointParts.value
   ? relayEndpoint(endpointParts.value[1], Number(endpointParts.value[2]))
@@ -149,7 +149,7 @@ const parsedEndpoint = computed(() => endpointParts.value
 const isDomain = computed(() => !!endpointParts.value && isRelayDomain(endpointParts.value[1]));
 const switchingTarget = computed(() => {
   const original = inventory.value?.relays.find(r => r.name === previousName.value);
-  return !!original && !!parsedEndpoint.value && !!original.clientAddr !== isDomain.value;
+  return !!original && !!parsedEndpoint.value && !original.clientAddr && isDomain.value;
 });
 const impact = (name: string) => {
   const users = inventory.value?.bindings?.[name.toLowerCase()] ?? [];

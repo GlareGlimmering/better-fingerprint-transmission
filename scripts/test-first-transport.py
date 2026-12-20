@@ -148,6 +148,21 @@ console.log(JSON.stringify(payload(form, {}, 'tls', 'file', saved)));
         run("bft", "setup-local-exit")
         run("systemctl", "restart", "bft-relay-exit.service")
         assert call("/config/localExitSetup", {"id": peer["id"]})["setup"] == setup
+        import ipaddress
+        subnet = ipaddress.ip_interface(inventory["tunnel"]).network
+        assert subnet.prefixlen == 24 and str(subnet) != "10.77.0.0/24"
+        assert ipaddress.ip_address(address) in subnet
+        second_key = run("wg", "pubkey", stdin=run("wg", "genkey") + "\n")
+        apply("/config/localExitPeers", {"name":"Second","publicKey":second_key,"sources":[]})
+        both = call("/config/localExitPeers")
+        second = next(p for p in both["peers"] if p["id"] != peer["id"])
+        assert second["tunnelIPv4"] != address and ipaddress.ip_address(second["tunnelIPv4"]) in subnet
+        assert len(set(both["targets"].values())) == 2
+        edited = next(str(ip) for ip in subnet.hosts() if str(ip) not in (address,second["tunnelIPv4"],inventory["tunnel"].split("/")[0]))
+        apply("/config/localExitPeers", {"id":peer["id"],"name":"Lab","requestedIPv4":edited,"sources":["192.168.50.140"]})
+        setup = pub + ":" + edited
+        assert edited + "/32" in run("wg","show","bft-ex-1","allowed-ips")
+        assert address + "/32" not in run("wg","show","bft-ex-1","allowed-ips")
         # Replace only the router public key, then exercise an ordinary edit.
         old_public = public
         private = run("wg", "genkey")
@@ -159,6 +174,8 @@ console.log(JSON.stringify(payload(form, {}, 'tls', 'file', saved)));
         run("systemctl", "restart", "bft-relay-exit.service")
         assert run("wg", "show", "bft-ex-1", "peers") == public
         assert call("/config/localExitSetup", {"id": peer["id"]})["setup"] == setup
+        after = call("/config/localExitPeers")
+        assert after["targets"] == both["targets"] and after["tunnel"] == inventory["tunnel"]
         print("Local key replacement, ordinary edit and restart passed.")
         password = secrets.token_hex(12)
         call("/account/saveAccount", {
@@ -168,7 +185,7 @@ console.log(JSON.stringify(payload(form, {}, 'tls', 'file', saved)));
         client.write_text(json.dumps({
             "server": "127.0.0.1:443", "auth": "freshpeer." + password,
             "tls": {"sni": "relay.test", "ca": cert},
-            "udpForwarding": [{"listen": "127.0.0.1:18503", "remote": inventory["target"]}],
+            "udpForwarding": [{"listen": "127.0.0.1:18503", "remote": inventory["targets"][peer["id"]]}],
         }))
         run("ip", "link", "add", "bft-lab-peer", "type", "wireguard")
         process = subprocess.Popen([core, "client", "-c", str(client)], stdout=subprocess.DEVNULL,
