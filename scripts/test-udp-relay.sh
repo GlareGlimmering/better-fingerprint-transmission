@@ -1,7 +1,11 @@
 # Sourced by the disposable systemd test after the candidate starts.
 exercise_udp_relay() {
+  # Keep the simulated remote endpoint on this disposable VM. 127/8 is
+  # reserved for managed local Exit peers.
+  ip addr add 192.0.2.91/32 dev lo
   python3 - "$root" "$panel_origin$panel_path" "$live" <<'PY'
 import json
+import ipaddress
 from pathlib import Path
 import re
 import sqlite3
@@ -36,7 +40,7 @@ def assert_inventory(relays):
     assert not inventory.get("legacyAdapterAccounts") and not inventory.get("legacyAdapterCheckFailed")
 
 assert_inventory([])
-relay = {"name": "FIXTURE_RELAY", "addr": "127.0.0.1:18501"}
+relay = {"name": "FIXTURE_RELAY", "addr": "192.0.2.91:18501"}
 def apply(data, method):
     job = call(path, data, token, method)
     for _ in range(120):
@@ -46,9 +50,14 @@ def apply(data, method):
         time.sleep(0.5)
     assert result["state"] == "succeeded", result
 
-temporary = {"name": "TEMP_RELAY", "addr": "127.0.0.1:18502"}
+temporary = {"name": "TEMP_RELAY", "addr": "192.0.2.91:18502"}
 apply(temporary, "POST")
+target = call(path, token=token)["relays"][0]["clientAddr"]
+logical, port = target.split(":")
+assert ipaddress.ip_address(logical) in ipaddress.ip_network("198.18.0.0/15") and port == "9000"
+(Path(root) / "logical-target").write_text(target)
 apply({"previousName": temporary["name"], **relay}, "PUT")
+relay["clientAddr"] = target
 assert_inventory([relay])
 apply(temporary, "POST")
 apply({"name": temporary["name"]}, "DELETE")
@@ -65,7 +74,7 @@ profile = call("/account/exportRelayClientProfile", {
 }, token, "POST")
 assert profile["inbounds"] == [{
     "type": "direct", "listen": "127.0.0.1", "listen_port": 18503, "network": "udp",
-    "override_address": "127.0.0.1", "override_port": 18501,
+    "override_address": logical, "override_port": 9000,
 }]
 assert len(profile["outbounds"]) == 1
 transport = profile["outbounds"][0]
@@ -84,12 +93,12 @@ def edit_target(address, new_name=None):
     return call(path, token=token)["relays"][0]
 
 mapped = edit_target("exit.invalid:51824", "FIXTURE_RENAMED")
-assert mapped["clientAddr"] == "198.18.0.2:9000"
+assert mapped["clientAddr"] == target
 assert edit_target("other.invalid:51825")["clientAddr"] == mapped["clientAddr"]
 profile = call("/account/exportRelayClientProfile", {
     "accountId": account_id, "listenPort": 18503, "serverName": "relay.test",
 }, token, "POST")
-assert profile["inbounds"][0]["override_address"] == "198.18.0.2"
+assert profile["inbounds"][0]["override_address"] == logical
 assert profile["inbounds"][0]["override_port"] == 9000
 assert ".invalid" not in json.dumps(profile) and "51825" not in json.dumps(profile)
 for attempt in range(25):
@@ -118,16 +127,16 @@ kernel, root = sys.argv[1:]
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as good, \
      socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as forbidden, \
      socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-    good.bind(("127.0.0.1", 18501))
-    forbidden.bind(("127.0.0.1", 18502))
+    good.bind(("192.0.2.91", 18501))
+    forbidden.bind(("192.0.2.91", 18502))
     client_config = Path(root) / "udp-client.json"
     client_config.write_text(json.dumps({
         "server": "127.0.0.1:18443",
         "auth": "relay-fixture.udp-test",
         "tls": {"insecure": True},
         "udpForwarding": [
-            {"listen": "127.0.0.1:18503", "remote": "127.0.0.1:18501"},
-            {"listen": "127.0.0.1:18504", "remote": "127.0.0.1:18502"},
+            {"listen": "127.0.0.1:18503", "remote": (Path(root) / "logical-target").read_text()},
+            {"listen": "127.0.0.1:18504", "remote": "192.0.2.91:18502"},
         ],
     }))
     good.settimeout(12)
@@ -177,5 +186,6 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as good, \
             client.wait(timeout=10)
 print("Panel-managed UDP relay passed real UDP traffic, denied the wrong port and stopped forwarding when its endpoint went offline.")
 PY
+  ip addr del 192.0.2.91/32 dev lo
   check_proxy "$candidate_kernel"
 }

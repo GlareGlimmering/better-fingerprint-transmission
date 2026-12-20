@@ -115,8 +115,31 @@ jobs:
           sudo -n apt-get update -qq
           sudo -n apt-get install -y --no-install-recommends iproute2 nftables wireguard-tools
           sudo -n sysctl -qw net.ipv4.ip_forward=1
+          # Dedicated disposable VM only. Reproduce the supported host policy
+          # independently of preinstalled container forwarding chains.
+          sudo -n tee /etc/nftables.conf >/dev/null <<'NFT'
+          flush ruleset
+          table inet filter {
+            chain forward {
+              type filter hook forward priority filter; policy drop;
+            }
+          }
+          NFT
+          sudo -n nft -f /etc/nftables.conf
+          chmod 0755 "$RUNNER_TEMP/hui-recovery-artifacts/h-ui-linux-amd64"
+          sudo -n "$RUNNER_TEMP/hui-recovery-artifacts/h-ui-linux-amd64" setup-local-exit --check
           echo "BFT_TEST_LOCAL_EXIT=1" >> "$GITHUB_ENV"
 
       - name: Exercise fresh installation and first authenticated transfer
         if: matrix.state == 'fresh'
         run: sudo -n env HUI_DISPOSABLE_VM=1 GITHUB_ACTIONS=true BFT_TEST_LOCAL_EXIT="${BFT_TEST_LOCAL_EXIT:-0}" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" bash scripts/test-bft-fresh-install.sh "$RUNNER_TEMP/hui-recovery-artifacts" "$(command -v node)"
+      - name: Verify both Peer interfaces after host firewall reload
+        if: matrix.baseline == 'bft-local'
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sudo -n nft -f /etc/nftables.conf
+          forward=$(sudo -n nft list chain inet filter forward)
+          grep -Fq 'policy drop' <<<"$forward"
+          for iface in bft-ex-1 bft-ex-2; do
+            test "$(grep -F "$iface" <<<"$forward" | grep -Fc 'bft-relay-exit:peer-forward')" = 2
+          done

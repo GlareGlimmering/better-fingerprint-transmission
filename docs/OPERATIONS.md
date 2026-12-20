@@ -50,7 +50,7 @@ The uninstaller leaves that host-wide setting unchanged. On a fresh system, use 
 same release as the target and supply the exact release tag:
 
 ```bash
-sudo bash bft-install.sh --version v3.0.2 --with-local-exit
+sudo bash bft-install.sh --version v3.0.3 --with-local-exit
 ```
 
 On an existing installation with the setup command, including a panel
