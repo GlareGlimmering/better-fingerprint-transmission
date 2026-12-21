@@ -43,6 +43,8 @@ var releaseTagPattern = regexp.MustCompile(`^v(?:(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|
 var scriptPattern = regexp.MustCompile(`<script[^>]+src=["']([^"']+)["']`)
 
 type Options struct {
+	SystemdWorker   bool
+	jobDir          string
 	Version         string
 	Prerelease      bool
 	RequirePair     bool
@@ -174,16 +176,16 @@ func Run(ctx context.Context, opts Options, deps Dependencies) error {
 		return installBFTCommand(opts)
 	}
 
-	releaseLock, err := lockUpgrade(opts.InstallDir)
-	if err != nil {
-		return err
-	}
-	defer releaseLock()
 	workDir, err := os.MkdirTemp(opts.InstallDir, ".upgrade-download-*")
 	if err != nil {
 		return fmt.Errorf("create upgrade staging directory: %w", err)
 	}
-	defer os.RemoveAll(workDir)
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			os.RemoveAll(workDir)
+		}
+	}()
 	candidate := filepath.Join(workDir, BinaryAsset)
 	checksumPath := filepath.Join(workDir, ChecksumAsset)
 	if err := downloadReleaseAssets(ctx, release, candidate, checksumPath, deps); err != nil {
@@ -239,14 +241,30 @@ func Run(ctx context.Context, opts Options, deps Dependencies) error {
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	opts.Version = release.TagName
+	if opts.SystemdWorker {
+		return dispatchActivation(workDir, opts, kernelDigest, sourcePair, deps, &handedOff)
+	}
+	releaseLock, err := lockUpgrade(opts.InstallDir)
+	if err != nil {
+		return err
+	}
+	defer releaseLock()
+	return activateVerified(ctx, workDir, opts, kernelDigest, sourcePair, deps)
+}
+
+func activateVerified(ctx context.Context, workDir string, opts Options, kernelDigest string, sourcePair *migrationSourcePair, deps Dependencies) error {
+	candidate := filepath.Join(workDir, BinaryAsset)
 	if sourcePair != nil {
-		opts.Version = release.TagName
 		if err := migratePairLocked(ctx, workDir, opts, deps, *sourcePair, nil); err != nil {
 			return err
 		}
 		pruneBackups(filepath.Join(opts.StateDir, "backups"), opts.BackupLimit)
 		if err := installBFTCommand(opts); err != nil {
-			return fmt.Errorf("upgraded to %s; finish setting up the CLI: %w", release.TagName, err)
+			return fmt.Errorf("upgraded to %s; finish setting up the CLI: %w", opts.Version, err)
 		}
 		return nil
 	}
@@ -261,24 +279,24 @@ func Run(ctx context.Context, opts Options, deps Dependencies) error {
 	if err != nil {
 		return fmt.Errorf("inspect h-ui service state: %w", err)
 	}
-	snap, err := createSnapshot(opts, release.TagName, deps)
+	snap, err := createSnapshot(opts, opts.Version, deps)
 	if err != nil {
 		return fmt.Errorf("create pre-upgrade snapshot: %w", err)
 	}
-	if err := activateCandidate(candidate, release.TagName, active, snap, opts, deps); err != nil {
+	if err := activateCandidate(candidate, opts.Version, active, snap, opts, deps); err != nil {
 		return err
 	}
-	if err := installBFTCommand(opts); err != nil {
-		return fmt.Errorf("upgraded to %s; finish setting up the CLI: %w", release.TagName, err)
+	if err := writeUpgradeRecord(snap.Dir, opts.CurrentVersion, opts.Version, "success", deps.Now()); err != nil {
+		return fmt.Errorf("commit upgrade record: %w", err)
 	}
-	if err := writeUpgradeRecord(snap.Dir, opts.CurrentVersion, release.TagName, "success", deps.Now()); err != nil {
-		fmt.Fprintf(opts.Output, "Warning: could not write upgrade record: %v\n", err)
+	if err := installBFTCommand(opts); err != nil {
+		return fmt.Errorf("upgraded to %s; finish setting up the CLI: %w", opts.Version, err)
 	}
 	pruneBackups(filepath.Join(opts.StateDir, "backups"), opts.BackupLimit)
 	if active {
-		fmt.Fprintf(opts.Output, "Upgrade successful. Running version: %s\n", release.TagName)
+		fmt.Fprintf(opts.Output, "Upgrade successful. Running version: %s\n", opts.Version)
 	} else {
-		fmt.Fprintf(opts.Output, "Upgrade installed %s; h-ui.service remains stopped because it was stopped before the upgrade.\n", release.TagName)
+		fmt.Fprintf(opts.Output, "Upgrade installed %s; h-ui.service remains stopped because it was stopped before the upgrade.\n", opts.Version)
 	}
 	return nil
 }
@@ -756,10 +774,26 @@ func createSnapshot(opts Options, target string, deps Dependencies) (snapshot, e
 func activateCandidate(candidate, target string, wasActive bool, snap snapshot, opts Options, deps Dependencies) error {
 	binary := filepath.Join(opts.InstallDir, "h-ui")
 	previous := filepath.Join(opts.InstallDir, ".h-ui-upgrade-previous")
+	if err := armRecovery(opts, snap, wasActive); err != nil {
+		return err
+	}
 	_ = os.Remove(previous)
 	if wasActive {
 		if output, err := deps.Command("systemctl", "stop", opts.ServiceName); err != nil {
 			return fmt.Errorf("stop current h-ui: %w: %s", err, strings.TrimSpace(string(output)))
+		}
+	}
+	if opts.jobDir != "" {
+		if wasActive {
+			if err := migrationRequireStopped(opts, deps); err != nil {
+				return err
+			}
+			if err := refreshStoppedDB(filepath.Join(opts.DataDir, constant.SqliteDBPath), snap, deps); err != nil {
+				return err
+			}
+		}
+		if err := writeUpgradeRecord(snap.Dir, opts.CurrentVersion, target, "activating-panel", deps.Now()); err != nil {
+			return err
 		}
 	}
 	if err := os.Rename(binary, previous); err != nil {
@@ -1154,7 +1188,7 @@ func copyFile(source, destination string, mode os.FileMode) error {
 func writeUpgradeRecord(dir, current, target, status string, at time.Time) error {
 	record := map[string]string{"current": current, "target": target, "status": status, "time": at.UTC().Format(time.RFC3339)}
 	content, _ := json.MarshalIndent(record, "", "  ")
-	return os.WriteFile(filepath.Join(dir, "upgrade.json"), content, 0640)
+	return atomicRecord(filepath.Join(dir, "upgrade.json"), content)
 }
 
 func pruneBackups(root string, limit int) {

@@ -148,6 +148,9 @@ func migratePairLocked(ctx context.Context, assets string, opts Options, deps De
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := armRecovery(opts, snap, true); err != nil {
+		return err
+	}
 	fmt.Fprintln(opts.Output, "Maintenance window: stopping h-ui and its HY2 child.")
 	if _, err := deps.Command("systemctl", "stop", opts.ServiceName); err != nil {
 		return migrationRestartUnchanged(opts, deps, source.version, fmt.Errorf("stop old h-ui: %w", err))
@@ -157,12 +160,8 @@ func migratePairLocked(ctx context.Context, assets string, opts Options, deps De
 	}
 	// Refresh the already prepared backup after the old writer has stopped.
 	// The first consistent copy stays intact until the replacement is complete.
-	stoppedDB := filepath.Join(snap.Dir, "h_ui.db.stopped")
-	if err := deps.BackupDatabase(database, stoppedDB); err != nil {
-		return migrationRestartUnchanged(opts, deps, source.version, fmt.Errorf("snapshot stopped SQLite database: %w", err))
-	}
-	if err := os.Rename(stoppedDB, snap.Files[database]); err != nil {
-		return migrationRestartUnchanged(opts, deps, source.version, fmt.Errorf("commit stopped SQLite snapshot: %w", err))
+	if err := refreshStoppedDB(database, snap, deps); err != nil {
+		return migrationRestartUnchanged(opts, deps, source.version, err)
 	}
 	if err := writeUpgradeRecord(snap.Dir, source.version, opts.Version, "activating-pair", deps.Now()); err != nil {
 		return migrationRestartUnchanged(opts, deps, source.version, err)

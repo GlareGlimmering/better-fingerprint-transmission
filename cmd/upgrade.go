@@ -29,6 +29,7 @@ var upgradeCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		opts := upgradeop.DefaultOptions()
 		opts.RequirePair = true
+		opts.SystemdWorker = true
 		opts.CurrentVersion = installedVersion(opts.InstallDir, "unknown")
 		switch upgradeChannel {
 		case "stable":
@@ -96,3 +97,12 @@ var migrateV1Cmd = &cobra.Command{
 }
 
 func init() { rootCmd.AddCommand(migrateV1Cmd) }
+
+func init() {
+	rootCmd.AddCommand(&cobra.Command{
+		Use: "upgrade-worker [activate|recover]", Hidden: true, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return upgradeop.RunWorker(cmd.Context(), args[0])
+		},
+	})
+}
