@@ -18,5 +18,6 @@ func ManagedExitUnit(s string) bool {
 		return strings.Replace(unit, "RuntimeDirectory=bft-relay-exit\nRuntimeDirectoryMode=0700\n", "", 1)
 	}
 	actual := normalize(s)
+	actual = strings.Replace(actual, "After=network-online.target nftables.service\n", "After=network-online.target nftables.service ssh.socket ssh.service sshd.service\n", 1)
 	return actual == standard || actual == bundled || actual == legacy(standard) || actual == legacy(bundled)
 }

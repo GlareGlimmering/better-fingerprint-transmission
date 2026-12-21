@@ -27,6 +27,10 @@
         </el-input>
         <small class="hui-section-description">{{ t("xray.tunnelEditHelp", { tunnel }) }}</small>
       </el-form-item>
+      <el-form-item>
+        <el-switch v-model="draft.allowSSH" :active-text="t('xray.peerSSH')" />
+        <small class="hui-section-description">{{ t("xray.peerSSHHelp") }}</small>
+      </el-form-item>
       <LocalExitPeerSources v-model:sources="draft.sources" v-model:pending="pending" v-model:error="error" />
       <div v-if="peer" class="rotate-panel">
         <span>{{ t("xray.peerRotateNote") }}</span>
@@ -52,15 +56,15 @@ import { copyText } from "@/utils/clipboard";
 import LocalExitPeerSources from "./local-exit-peer-sources.vue";
 import { preparePeerSources, type PeerSourceError } from "./local-exit-peer-sources";
 
-type PeerDraft = { requestedIPv4?: string; name: string; publicKey: string; sources: string[] };
-type SavedPeer = PeerDraft & { tunnelIPv4: string };
+type PeerDraft = { allowSSH: boolean; requestedIPv4?: string; name: string; publicKey: string; sources: string[] };
+type SavedPeer = Omit<PeerDraft, "allowSSH"> & { allowSSH?: boolean; tunnelIPv4: string };
 const props = defineProps<{ visible: boolean; tunnel?: string; saving: boolean; impact?: string; saveError?: string; unavailableReason?: string; peer?: SavedPeer }>();
 const emit = defineEmits<{
   (event: "update:visible", visible: boolean): void;
   (event: "rotate"): void;
   (event: "save", peer: PeerDraft): void;
 }>();
-const draft = reactive<PeerDraft>({ name: "", publicKey: "", sources: [] });
+const draft = reactive<PeerDraft>({ allowSSH: false, name: "", publicKey: "", sources: [] });
 const { t } = useI18n();
 const replaceLocalKey = ref(false);
 const pending = ref("");
@@ -71,7 +75,7 @@ watch(() => props.visible, visible => {
   draft.publicKey = "";
   if (!visible) return;
   const peer = props.peer;
-  Object.assign(draft, { requestedIPv4: peer?.tunnelIPv4, name: peer?.name ?? "", publicKey: "", sources: [...(peer?.sources ?? [])] });
+  Object.assign(draft, { allowSSH: peer?.allowSSH === true, requestedIPv4: peer?.tunnelIPv4, name: peer?.name ?? "", publicKey: "", sources: [...(peer?.sources ?? [])] });
   pending.value = "";
   error.value = undefined;
 }, { immediate: true });
@@ -94,7 +98,7 @@ function submit() {
   error.value = undefined;
   draft.sources = result.sources;
   pending.value = "";
-  emit("save", { requestedIPv4: draft.requestedIPv4, name: draft.name.trim(), publicKey, sources: [...result.sources] });
+  emit("save", { allowSSH: draft.allowSSH, requestedIPv4: draft.requestedIPv4, name: draft.name.trim(), publicKey, sources: [...result.sources] });
 }
 </script>
 

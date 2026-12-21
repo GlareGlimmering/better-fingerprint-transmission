@@ -5,7 +5,14 @@ export interface SystemMonitorVo {
   memPercent: number;
 }
 
+export interface UDPIngress {
+  port: number;
+  socket: "listening" | "loopback" | "off" | "unknown";
+  firewall: "allowed" | "blocked" | "unknown";
+}
+
 export interface Hysteria2MonitorVo {
+  ingress?: UDPIngress;
   userTotal: number;
   deviceTotal: number;
   version: string;

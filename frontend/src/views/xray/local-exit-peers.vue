@@ -12,7 +12,7 @@
     <el-alert v-if="loadFailed" type="error" :closable="false" :title="$t('xray.relayLoadFailed')" />
     <el-alert v-else-if="inventory && !inventory.ready" type="info" :closable="false"
       :title="inventory.reason || $t('xray.localExitUnavailable')">
-      <p v-if="!inventory.keySet">{{ t("xray.localExitSetupGuide") }} <code>sudo bft setup-local-exit --check</code></p>
+      <p v-if="!inventory.keySet">{{ t("xray.localExitSetupGuide") }}</p>
       <p v-if="!inventory.keySet"><code>sudo bft setup-local-exit</code></p>
     </el-alert>
     <el-alert v-if="!visible && error" type="error" :closable="false" :title="error" />

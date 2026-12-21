@@ -125,7 +125,9 @@ func detectResources() (bool, bool, error) {
 		if err != nil {
 			return false, false, err
 		}
-		if !strings.Contains(string(out), "comment \""+owner+"\"") {
+		// Require the table-level marker, never a comment on a nested rule.
+		header := strings.SplitN(string(out), "\n", 3)
+		if len(header) < 2 || header[0] != "table inet "+table+" {" || strings.TrimSpace(header[1]) != "comment \""+owner+"\"" {
 			return false, false, errors.New("local Exit firewall table already belongs to another service")
 		}
 	}
@@ -313,7 +315,7 @@ func checkRoutes(pool netip.Prefix, peers []Peer) error {
 	return nil
 }
 
-func firewall(wan string, existing bool, peers []Peer) string {
+func firewall(wan string, existing bool, peers []Peer, ssh string) string {
 	ports := []string{fmt.Sprint(Port)}
 
 	for _, p := range peers {
@@ -334,7 +336,7 @@ func firewall(wan string, existing bool, peers []Peer) string {
     type filter hook input priority -10; policy accept;
     iifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 udp dport %s counter accept
     udp dport %s counter drop
-    iifname %s drop
+%s    iifname %s drop
   }
   chain forward {
     type filter hook forward priority -10; policy accept;
@@ -349,7 +351,7 @@ func firewall(wan string, existing bool, peers []Peer) string {
     iifname %s oifname %q meta nfproto ipv4 masquerade
   }
 }
-`, table, owner, portSet, portSet, devSet, devSet, devSet, wan, devSet, wan, devSet, devSet, devSet, wan)
+`, table, owner, portSet, portSet, ssh, devSet, devSet, devSet, wan, devSet, wan, devSet, devSet, devSet, wan)
 	return b.String()
 }
 

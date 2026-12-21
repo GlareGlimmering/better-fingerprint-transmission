@@ -7,11 +7,17 @@ type SystemMonitorVo struct {
 	DiskPercent float64 `json:"diskPercent"`
 }
 
+type UDPIngress struct {
+	Port     int    `json:"port"`
+	Socket   string `json:"socket"`
+	Firewall string `json:"firewall"`
+}
 type Hysteria2MonitorVo struct {
-	UserTotal   int64  `json:"userTotal"`   // 在线用户数
-	DeviceTotal int64  `json:"deviceTotal"` // 在线设备数
-	Version     string `json:"version"`     // 版本
-	Running     bool   `json:"running"`     // 运行状态
+	Ingress     *UDPIngress `json:"ingress,omitempty"`
+	UserTotal   int64       `json:"userTotal"`   // 在线用户数
+	DeviceTotal int64       `json:"deviceTotal"` // 在线设备数
+	Version     string      `json:"version"`     // 版本
+	Running     bool        `json:"running"`     // 运行状态
 }
 
 type AccountTrafficVo struct {

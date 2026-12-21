@@ -29,6 +29,15 @@ func (h *Hysteria2Process) IsRunning() bool {
 	return h.isRunning()
 }
 
+func (h *Hysteria2Process) PID() int {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if h.cmd == nil || h.cmd.Process == nil {
+		return 0
+	}
+	return h.cmd.Process.Pid
+}
+
 func (h *Hysteria2Process) MainServerReady() bool {
 	return h.mainServerReady()
 }

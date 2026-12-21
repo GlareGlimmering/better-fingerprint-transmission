@@ -21,6 +21,9 @@ func MonitorHysteria2(c *gin.Context) {
 		vo.Fail(err.Error(), c)
 		return
 	}
+	if c.Query("ingress") == "1" {
+		hysteria2MonitorVo.Ingress = service.InspectUDPIngress()
+	}
 	vo.Success(hysteria2MonitorVo, c)
 }
 

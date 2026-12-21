@@ -1238,6 +1238,19 @@
         </el-form-item>
       </el-form>
 
+      <section v-if="hysteria2Monitor.ingress?.port" class="mb-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <strong>UDP {{ hysteria2Monitor.ingress.port }}</strong>
+          <el-tag :type="hysteria2Monitor.ingress.socket === 'listening' ? 'success' : 'warning'">
+            {{ $t("hysteria.socketState." + hysteria2Monitor.ingress.socket) }}
+          </el-tag>
+          <el-tag :type="hysteria2Monitor.ingress.firewall === 'blocked' ? 'danger' : hysteria2Monitor.ingress.firewall === 'allowed' ? 'success' : 'warning'">
+            nftables IPv4 · {{ $t("hysteria.udpPolicy." + hysteria2Monitor.ingress.firewall) }}
+          </el-tag>
+          <el-button text @click="setHysteria2Monitor">{{ $t("common.refresh") }}</el-button>
+        </div>
+        <p class="mt-2 text-sm">{{ $t("hysteria.udpHint", { port: hysteria2Monitor.ingress.port }) }}</p>
+      </section>
       <el-alert
         :title="$t('hysteria.lifecycleNotice')"
         type="warning"
@@ -1295,6 +1308,7 @@ import {
   stopHysteria2Api,
 } from "@/api/hysteria2";
 import { Hysteria2RoutingStatus } from "@/api/hysteria2/types";
+import type { UDPIngress } from "@/api/monitor/types";
 import { monitorHysteria2Api } from "@/api/monitor";
 import { UploadUserFile } from "element-plus";
 
@@ -1373,6 +1387,7 @@ const state = reactive({
   hysteria2Version: "",
   hysteria2Versions: [] as string[],
   hysteria2Monitor: {
+    ingress: undefined as UDPIngress | undefined,
     version: "",
     running: false,
   },
@@ -1629,7 +1644,7 @@ const kernelTooltip = (version?: string) => {
   return [channel, t("hysteria.kernelDerivedFrom", { upstream, build: version })].filter(Boolean).join(" · ");
 };
 const setHysteria2Monitor = async () => {
-  const { data } = await monitorHysteria2Api();
+  const { data } = await monitorHysteria2Api(true);
   Object.assign(state.hysteria2Monitor, data);
 };
 

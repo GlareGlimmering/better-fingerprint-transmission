@@ -41,8 +41,29 @@ func deviceNames(peers []Peer) string {
 	return "{ " + strings.Join(names, ", ") + " }"
 }
 
+// RefreshPeerAccess changes only the filter. Recreating WireGuard interfaces
+// would discard live handshakes for every peer on an SSH permission edit.
+func RefreshPeerAccess() error {
+	link, owned, err := detectResources()
+	if err != nil {
+		return err
+	}
+	if !link || !owned {
+		return errors.New("local Exit is not active")
+	}
+	settings, _, peers, _, err := loadNetwork()
+	if err != nil {
+		return err
+	}
+	ssh := sshExceptions(peers)
+	return installFirewall(settings.WAN, true, peers, ssh)
+}
+
 func applyFirewall(wan string, existing bool, peers []Peer) error {
-	live := firewall(wan, existing, peers)
+	return installFirewall(wan, existing, peers, sshExceptions(peers))
+}
+func installFirewall(wan string, existing bool, peers []Peer, ssh string) error {
+	live := firewall(wan, existing, peers, ssh)
 	enabled, err := hostIntegration()
 	if err != nil {
 		return err
@@ -76,7 +97,7 @@ func applyFirewall(wan string, existing bool, peers []Peer) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, err = f.WriteString(firewall(wan, false, peers) + members)
+	_, err = f.WriteString(firewall(wan, false, peers, ssh) + members)
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}

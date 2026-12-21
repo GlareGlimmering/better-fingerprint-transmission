@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"h-ui/deploy"
 	"h-ui/model/constant"
 )
 
@@ -90,6 +91,11 @@ func planPortHoppingRemoval(plan *uninstallPlan, run uninstallExec) error {
 	}
 	for _, line := range strings.Split(tables, "\n") {
 		if strings.TrimSpace(line) == "table inet "+constant.Hysteria2PortHoppingTable {
+			state, e := run("nft", "-j", "list", "table", "inet", constant.Hysteria2PortHoppingTable)
+			if e != nil || !deploy.OwnsHopTable(state) {
+				plan.preserved = append(plan.preserved, "unrecognized or shared nftables table "+constant.Hysteria2PortHoppingTable)
+				break
+			}
 			plan.commands = append(plan.commands, []string{"nft", "delete", "table", "inet", constant.Hysteria2PortHoppingTable})
 			break
 		}

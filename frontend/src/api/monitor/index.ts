@@ -13,9 +13,10 @@ export function monitorSystemApi(): AxiosPromise<SystemMonitorVo> {
   });
 }
 
-export function monitorHysteria2Api(): AxiosPromise<Hysteria2MonitorVo> {
+export function monitorHysteria2Api(ingress = false): AxiosPromise<Hysteria2MonitorVo> {
   return request({
     url: "/monitor/monitorHysteria2",
+    params: ingress ? { ingress: 1 } : undefined,
     method: "get",
   });
 }

@@ -204,6 +204,7 @@ export function readACMEDNSValueApi(provider: string, key: string): AxiosPromise
 }
 
 export interface LocalExitPeerDraft {
+  allowSSH?: boolean;
   requestedIPv4?: string;
   name: string;
   publicKey: string;

@@ -68,9 +68,6 @@ func runServer(port, bindAddress string) error {
 	if err := middleware.InitCron(); err != nil {
 		return err
 	}
-	if err := service.InitTableAndChain(); err != nil {
-		logrus.Errorf(err.Error())
-	}
 	if err := service.InitPortHopping(); err != nil {
 		logrus.Errorf(err.Error())
 	}

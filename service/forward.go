@@ -3,10 +3,13 @@ package service
 import (
 	"errors"
 	"fmt"
+	"os/exec"
+	"strings"
+
 	"h-ui/dao"
+	"h-ui/deploy"
 	"h-ui/model/constant"
 	"h-ui/util"
-	"strings"
 )
 
 var (
@@ -33,19 +36,26 @@ func InitForward() {
 
 func InitTableAndChain() error {
 	if netManager == "nft" {
-		_, err := util.ExecShell(fmt.Sprintf("nft add table inet %s", Table))
+		tables, err := exec.Command("nft", "list", "tables").Output()
 		if err != nil {
 			return err
 		}
-		_, err = util.ExecShell(fmt.Sprintf("nft add chain inet %s prerouting { type nat hook prerouting priority dstnat\\; policy accept\\; }", Table))
-		if err != nil {
-			return err
+		if strings.Contains("\n"+string(tables), "\ntable inet "+Table+"\n") {
+			state, e := exec.Command("nft", "-j", "list", "table", "inet", Table).Output()
+			if e != nil || !deploy.OwnsHopTable(string(state)) {
+				return errors.New("preserving unrecognized port hopping table")
+			}
+			return nil
 		}
+		return exec.Command("nft", fmt.Sprintf(`create table inet %s { comment %q; chain prerouting { type nat hook prerouting priority dstnat; policy accept; }; }`, Table, deploy.HopOwner)).Run()
 	}
 	return nil
 }
 
 func InitPortHopping() error {
+	if err := InitTableAndChain(); err != nil {
+		return err
+	}
 	// set port forward
 	hysteria2ConfigPortHopping, err := dao.GetConfig("key = ?", constant.Hysteria2ConfigPortHopping)
 	if err != nil {
@@ -145,7 +155,7 @@ func ntfRemoveByComment(comment string) error {
 		return err
 	}
 	for _, rule := range rules {
-		if strings.Contains(rule, comment) {
+		if strings.Contains(rule, `comment "`+comment+`" # handle `) {
 			parts := strings.Fields(rule)
 			handle := parts[len(parts)-1]
 			_, err := util.ExecShell(fmt.Sprintf("nft delete rule inet %s prerouting handle %s", Table, strings.TrimSpace(handle)))
@@ -242,7 +252,7 @@ func iptablesRemoveByComment(comment string) error {
 			return err
 		}
 		for _, rule := range rules {
-			if strings.Contains(rule, comment) {
+			if strings.Contains(rule, "/* "+comment+" */") {
 				parts := strings.Fields(rule)
 				handle := parts[0]
 				_, err := util.ExecShell(fmt.Sprintf("%s -t nat -D PREROUTING %s", protocol, strings.TrimSpace(handle)))

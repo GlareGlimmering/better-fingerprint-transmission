@@ -18,6 +18,7 @@ import (
 const MaxSources = 32
 
 type PeerDraft struct {
+	AllowSSH      bool     `json:"allowSSH,omitempty"`
 	RequestedIPv4 string   `json:"requestedIPv4,omitempty"`
 	Name          string   `json:"name"`
 	PublicKey     string   `json:"publicKey"`

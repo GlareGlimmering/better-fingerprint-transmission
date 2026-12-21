@@ -193,6 +193,9 @@ func changeLocalExitPeer(previous string, draft *localexit.PeerDraft, rotate boo
 					}
 				}
 			}
+			if draft.AllowSSH && !localexit.HasSSHListener() {
+				return errors.New("no verified IPv4 SSH listener found")
+			}
 			var peer localexit.Peer
 			next, peer, err = localexit.EditPeer(peers, previous, *draft, pool, settings.PublicKey)
 			if err != nil {
@@ -218,6 +221,14 @@ func changeLocalExitPeer(previous string, draft *localexit.PeerDraft, rotate boo
 				return nil // The route ID and its two endpoints do not change.
 			}
 			return saveHysteria2OutboundChange(config)
+		}
+		if previous != "" && draft != nil && len(next) == len(peers) {
+			for i, p := range peers {
+				if p.ID == previous && p.AllowSSH != next[i].AllowSSH && p.PublicKey == next[i].PublicKey && p.TunnelIPv4 == next[i].TunnelIPv4 && slices.Equal(p.Sources, next[i].Sources) {
+					// The rollback callback reads the restored inventory from disk.
+					return applyLocalExitPeerChange(path, peers, next, localexit.RefreshPeerAccess, apply)
+				}
+			}
 		}
 		return applyLocalExitPeerChange(path, peers, next, func() error {
 			if err := localExitSystemctl("reload"); err != nil {

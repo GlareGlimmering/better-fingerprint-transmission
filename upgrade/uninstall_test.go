@@ -123,6 +123,9 @@ func TestUninstallPlansOnlyManagedXrayAndTaggedNetwork(t *testing.T) {
 			}
 			return "h-ui-xray:x:993:993::" + xrayDir + ":/usr/sbin/nologin\n", nil
 		case "nft":
+			if args[0] == "-j" {
+				return `{"nftables":[{"table":{"family":"inet","name":"hui_porthopping"}},{"chain":{"family":"inet","table":"hui_porthopping","name":"prerouting","type":"nat","hook":"prerouting","prio":-100,"policy":"accept"}}]}`, nil
+			}
 			return "table inet other\ntable inet hui_porthopping\n", nil
 		case "iptables-save":
 			return "*nat\n-A PREROUTING -m comment --comment hui_hysteria_porthopping -j REDIRECT --to-ports 443\n" +

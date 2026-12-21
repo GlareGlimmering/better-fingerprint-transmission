@@ -65,16 +65,17 @@ func Setup(check bool) error {
 	if os.Geteuid() != 0 {
 		return errors.New("local Exit setup requires root")
 	}
-	for _, tool := range []string{"ip", "ss", "nft", "wg", "systemctl"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			return fmt.Errorf("missing %s: install iproute2, nftables and wireguard-tools", tool)
-		}
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return errors.New("local Exit requires systemd")
 	}
 	if !check {
 		self, err := os.Executable()
 		if err != nil || self != "/usr/local/h-ui/h-ui" {
 			return errors.New("run setup from the installed /usr/local/h-ui/h-ui binary")
 		}
+	}
+	if err := ensureExitTools(check, exec.LookPath, runAPT); err != nil {
+		return err
 	}
 	installed, err := inspectSetup()
 	if err != nil {

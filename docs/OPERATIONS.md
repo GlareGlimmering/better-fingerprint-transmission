@@ -13,7 +13,9 @@ Standard and remote routes do not require it. Check that the installer lists
 `--with-local-exit` or that the installed panel lists `bft setup-local-exit`.
 This option is available in Relay v3.0.0 and in v2.1.1-trc.6.
 
-On Ubuntu, install the required tools and check the network prerequisites:
+For an existing panel on Debian or Ubuntu, run `sudo bft setup-local-exit` to install missing packages and initialize the service. The optional `--check` flag only reports missing prerequisites. On other hosts, install the required tools first.
+
+For manual preparation on Ubuntu:
 
 ```bash
 sudo apt-get update &&
@@ -33,6 +35,18 @@ A legacy fixed route gets its first virtual target on endpoint change. Copy that
 target once. Independent Relays allocate independently, so check for conflicts
 before combining them on one router.
 
+### SSH through a local Exit
+
+Under **Outbound Nodes → Local BFT Exit**, edit a trusted Peer and enable **Allow this Peer to manage Relay via SSH**. Leave this off for other Peers. This grants the tunnel IPv4 and every registered source on this Peer access to detected IPv4 SSH listeners. Use a separate Peer for management if the router is shared. Host INPUT policy and SSH login checks still apply. Other local services remain isolated. Permission-only changes update nftables without replacing WireGuard interfaces.
+
+Use the Relay address and the actual SSH port. After moving or stopping SSH, reload the rules with `sudo systemctl reload bft-relay-exit` before reusing that port. Detection runs on apply, not continuously. Keep a separate console available during changes. If no supported listener can be verified, access stays closed.
+
+### Firewall ownership
+
+Relay owns the marked local Exit table, marked peer forwarding rules and its generated include. The port hopping table is checked for the expected owner or legacy layout. Unrecognized or shared tables are preserved. Uninstall does not undo administrator-created UDP allowances, ICMP policy, installed OS packages or host-wide forwarding. Review those separately. The UDP status in Transport Management checks the managed process and IPv4 nftables input policy separately. A TCP rule does not open UDP. Verify upstream filtering independently.
+
+### Forwarding and installation
+
 Review the host firewall before enabling IPv4 forwarding. On a dedicated
 host where forwarding is appropriate and not already persistent, run:
 
@@ -50,7 +64,7 @@ The uninstaller leaves that host-wide setting unchanged. On a fresh system, use 
 same release as the target and supply the exact release tag:
 
 ```bash
-sudo bash bft-install.sh --version v3.0.3 --with-local-exit
+sudo bash bft-install.sh --version v3.0.4 --with-local-exit
 ```
 
 On an existing installation with the setup command, including a panel

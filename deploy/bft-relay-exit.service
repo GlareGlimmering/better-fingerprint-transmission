@@ -1,6 +1,6 @@
 [Unit]
 Description=BFT Relay Local Exit
-After=network-online.target nftables.service
+After=network-online.target nftables.service ssh.socket ssh.service sshd.service
 Wants=network-online.target
 ConditionPathExists=/var/lib/bft-relay-exit/settings.json
 
