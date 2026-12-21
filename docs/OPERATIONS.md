@@ -64,7 +64,7 @@ The uninstaller leaves that host-wide setting unchanged. On a fresh system, use 
 same release as the target and supply the exact release tag:
 
 ```bash
-sudo bash bft-install.sh --version v3.0.4 --with-local-exit
+sudo bash bft-install.sh --version v3.0.5 --with-local-exit
 ```
 
 On an existing installation with the setup command, including a panel
@@ -119,7 +119,7 @@ sudo systemd-run --unit=bft-first-update --collect --working-directory=/usr/loca
 sudo journalctl -fu bft-first-update
 ```
 
-For v2 to v3, follow the [fixed v3 installer procedure](../README.md#upgrade-to-v300). The v2 updater stays on its original major version. Use the target release's installer for your first transition to the `bft` command. See [BFT Core upgrades](bft-core.md#release-and-first-upgrade). After that transition, use `sudo bft update <tag>` to select a fixed BFT release. Stable is the default update channel. RC is opt-in. TRC requires an explicit tag. Record the installed version and keep an access-controlled snapshot of the service unit, binaries, configuration, and database before changing a paired runtime. `sudo bft uninstall` lists managed files and asks for confirmation before removal.
+For v2 to v3, follow the [fixed v3 installer procedure](../README.md#upgrade-to-v305). The v2 updater stays on its original major version. Use the target release's installer for your first transition to the `bft` command. See [BFT Core upgrades](bft-core.md#release-and-first-upgrade). After that transition, use `sudo bft update <tag>` to select a fixed BFT release. Stable is the default update channel. RC is opt-in. TRC requires an explicit tag. Record the installed version and keep an access-controlled snapshot of the service unit, binaries, configuration, and database before changing a paired runtime. `sudo bft uninstall` lists managed files and asks for confirmation before removal.
 
 If the panel is unavailable, check the systemd unit, recent logs, and loopback listener. Check transport health independently in the panel and with a client on a test endpoint.
 
