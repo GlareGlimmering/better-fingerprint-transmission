@@ -2,7 +2,6 @@ package server
 
 import (
 	"errors"
-	"math/rand"
 	"sync"
 	"time"
 
@@ -38,6 +37,7 @@ type udpSessionEntry struct {
 	D            *frag.Defragger
 	Last         *utils.AtomicTime
 	IO           udpIO
+	manager      *udpSessionManager
 
 	DialFunc func(addr string) (UDPConn, error)
 	ExitFunc func(err error)
@@ -97,10 +97,30 @@ func (e *udpSessionEntry) CloseWithErr(err error) {
 // written together once the hook is done with them.
 func (e *udpSessionEntry) Feed(msg *protocol.UDPMessage) (int, error) {
 	e.Last.Set(time.Now())
-	dfMsg := e.D.Feed(msg)
+	var dfMsg *protocol.UDPMessage
+	if msg.FragCount > 1 {
+		udpFragments.parts.Add(1)
+		beforeExpired, beforeConflicts, beforeEvictions := e.D.Expired, e.D.Conflicts, e.D.Evictions
+		dfMsg = e.D.Feed(msg)
+		if e.D.Expired != beforeExpired {
+			udpFragments.expired.Add(e.D.Expired - beforeExpired)
+		}
+		if e.D.Conflicts != beforeConflicts {
+			udpFragments.conflicts.Add(e.D.Conflicts - beforeConflicts)
+		}
+		if e.D.Evictions != beforeEvictions {
+			udpFragments.evictions.Add(e.D.Evictions - beforeEvictions)
+		}
+		if dfMsg != nil {
+			udpFragments.assembled.Add(1)
+		}
+	} else {
+		dfMsg = msg
+	}
 	if dfMsg == nil {
 		return 0, nil
 	}
+	udpFragments.received.Add(1)
 	if e.conn != nil {
 		return e.write(dfMsg)
 	}
@@ -244,8 +264,16 @@ func (e *udpSessionEntry) receiveLoop() {
 		if gate, ok := e.IO.(interface{ allowPayload(bool, int) bool }); ok && !gate.allowPayload(false, udpN) {
 			continue
 		}
-		err = sendMessageAutoFrag(e.IO, msgBuf, msg)
+		udpFragments.original.Add(1)
+		start := time.Now()
+		err = e.sendMessageAutoFrag(msgBuf, msg)
+		udpFragments.sendMicros.Add(uint64(time.Since(start).Microseconds()))
+		if errors.Is(err, frag.ErrIDBusy) {
+			udpFragments.busy.Add(1)
+			continue
+		}
 		if err != nil {
+			udpFragments.failed.Add(1)
 			e.CloseWithErr(err)
 			return
 		}
@@ -255,18 +283,27 @@ func (e *udpSessionEntry) receiveLoop() {
 // sendMessageAutoFrag tries to send a UDP message as a whole first,
 // but if it fails due to quic.ErrMessageTooLarge, it tries again by
 // fragmenting the message.
-func sendMessageAutoFrag(io udpIO, buf []byte, msg *protocol.UDPMessage) error {
-	err := io.SendMessage(buf, msg)
+func (e *udpSessionEntry) sendMessageAutoFrag(buf []byte, msg *protocol.UDPMessage) error {
+	err := e.IO.SendMessage(buf, msg)
 	var errTooLarge *quic.DatagramTooLargeError
 	if errors.As(err, &errTooLarge) {
 		// Message too large, try fragmentation
-		msg.PacketID = uint16(rand.Intn(0xFFFF)) + 1
+		msg.PacketID, err = e.manager.nextPacketID(e.ID)
+		if err != nil {
+			return err
+		}
 		fMsgs := frag.FragUDPMessage(msg, int(errTooLarge.MaxDatagramPayloadSize))
+		if len(fMsgs) == 0 {
+			udpFragments.failed.Add(1)
+			return nil
+		}
+		udpFragments.split.Add(1)
 		for _, fMsg := range fMsgs {
-			err := io.SendMessage(buf, &fMsg)
+			err := e.IO.SendMessage(buf, &fMsg)
 			if err != nil {
 				return err
 			}
+			recordFragment(uint64(len(fMsg.Data)))
 		}
 		return nil
 	} else {
@@ -286,6 +323,35 @@ type udpSessionManager struct {
 
 	mutex sync.RWMutex
 	m     map[uint32]*udpSessionEntry
+	// A local socket may be replaced (e.g. DDNS rotation) while the peer
+	// still uses the same wire SessionID. Keep its sequence across that gap.
+	sequences map[uint32]*sessionSequence
+}
+
+type sessionSequence struct {
+	ids  frag.Sequence
+	last time.Time
+}
+
+// Only fragmented sends touch this table. Use the connection's own lock
+// and do not hold it during QUIC writes or while closing a socket.
+func (m *udpSessionManager) nextPacketID(id uint32) (uint16, error) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	if m.sequences == nil {
+		m.sequences = make(map[uint32]*sessionSequence)
+	}
+	seq := m.sequences[id]
+	if seq == nil {
+		// Bound the extra state from rapidly cycling through wire IDs.
+		if len(m.sequences) >= len(m.m)+1024 {
+			return 0, frag.ErrIDBusy
+		}
+		seq = &sessionSequence{}
+		m.sequences[id] = seq
+	}
+	seq.last = time.Now()
+	return seq.ids.Next()
 }
 
 func newUDPSessionManager(io udpIO, eventLogger udpEventLogger, idleTimeout time.Duration) *udpSessionManager {
@@ -321,8 +387,19 @@ func (m *udpSessionManager) idleCleanupLoop(stopCh <-chan struct{}) {
 		select {
 		case <-ticker.C:
 			m.cleanup(true)
+			m.expireSequences(time.Now())
 		case <-stopCh:
 			return
+		}
+	}
+}
+
+func (m *udpSessionManager) expireSequences(now time.Time) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	for id, seq := range m.sequences {
+		if m.m[id] == nil && now.Sub(seq.last) >= frag.ReuseDelay {
+			delete(m.sequences, id)
 		}
 	}
 }
@@ -370,6 +447,7 @@ func (m *udpSessionManager) feed(msg *protocol.UDPMessage) {
 		}
 
 		entry = newUDPSessionEntry(msg.SessionID, m.io, dialFunc, exitFunc)
+		entry.manager = m
 
 		// Insert the session into the map
 		m.mutex.Lock()

@@ -201,7 +201,7 @@ func TestDefragger(t *testing.T) {
 			args{
 				&protocol.UDPMessage{
 					SessionID: 123,
-					PacketID:  987,
+					PacketID:  988,
 					FragID:    0,
 					FragCount: 3,
 					Addr:      "test:123",
@@ -215,7 +215,7 @@ func TestDefragger(t *testing.T) {
 			args{
 				&protocol.UDPMessage{
 					SessionID: 123,
-					PacketID:  987,
+					PacketID:  988,
 					FragID:    1,
 					FragCount: 3,
 					Addr:      "test:123",
@@ -229,7 +229,7 @@ func TestDefragger(t *testing.T) {
 			args{
 				&protocol.UDPMessage{
 					SessionID: 123,
-					PacketID:  987,
+					PacketID:  988,
 					FragID:    2,
 					FragCount: 3,
 					Addr:      "test:123",
@@ -238,7 +238,7 @@ func TestDefragger(t *testing.T) {
 			},
 			&protocol.UDPMessage{
 				SessionID: 123,
-				PacketID:  987,
+				PacketID:  988,
 				FragID:    0,
 				FragCount: 1,
 				Addr:      "test:123",
@@ -254,7 +254,7 @@ func TestDefragger(t *testing.T) {
 					FragID:    1,
 					FragCount: 2,
 					Addr:      "test:123",
-					Data:      []byte("shinsekai"),
+					Data:      []byte(" annaijo"),
 				},
 			},
 			nil,

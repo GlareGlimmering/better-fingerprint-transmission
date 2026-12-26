@@ -125,6 +125,12 @@ func (s *trafficStatsServerImpl) ServeHTTP(w http.ResponseWriter, r *http.Reques
 		_, _ = w.Write([]byte(indexHTML))
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Path == "/udp-fragments" && s.Secret != "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(server.UDPFragmentStats())
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Path == "/udp-relays" && s.Secret != "" && s.relayStatus != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")

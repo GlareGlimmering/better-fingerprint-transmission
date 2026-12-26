@@ -3,7 +3,6 @@ package client
 import (
 	"errors"
 	"io"
-	"math/rand"
 	"sync"
 
 	"github.com/apernet/quic-go"
@@ -23,6 +22,9 @@ type udpIO interface {
 }
 
 type udpConn struct {
+	sendMu    sync.Mutex
+	recvMu    sync.Mutex
+	ids       frag.Sequence
 	ID        uint32
 	D         *frag.Defragger
 	ReceiveCh chan *protocol.UDPMessage
@@ -40,7 +42,9 @@ func (u *udpConn) Receive() ([]byte, string, error) {
 			// Closed
 			return nil, "", io.EOF
 		}
+		u.recvMu.Lock()
 		dfMsg := u.D.Feed(msg)
+		u.recvMu.Unlock()
 		if dfMsg == nil {
 			// Incomplete message, wait for more
 			continue
@@ -49,8 +53,10 @@ func (u *udpConn) Receive() ([]byte, string, error) {
 	}
 }
 
-// Send is not thread-safe, as it uses a shared SendBuf and SendMsg.
+// Serialize the shared buffer and every fragment of a datagram.
 func (u *udpConn) Send(data []byte, addr string) error {
+	u.sendMu.Lock()
+	defer u.sendMu.Unlock()
 	// Try no frag first
 	msg := &u.SendMsg
 	*msg = protocol.UDPMessage{
@@ -65,8 +71,14 @@ func (u *udpConn) Send(data []byte, addr string) error {
 	var errTooLarge *quic.DatagramTooLargeError
 	if errors.As(err, &errTooLarge) {
 		// Message too large, try fragmentation
-		msg.PacketID = uint16(rand.Intn(0xFFFF)) + 1
+		msg.PacketID, err = u.ids.Next()
+		if err != nil {
+			return err
+		}
 		fMsgs := frag.FragUDPMessage(msg, int(errTooLarge.MaxDatagramPayloadSize))
+		if len(fMsgs) == 0 {
+			return errTooLarge
+		}
 		for _, fMsg := range fMsgs {
 			err := u.SendFunc(u.SendBuf, &fMsg)
 			if err != nil {

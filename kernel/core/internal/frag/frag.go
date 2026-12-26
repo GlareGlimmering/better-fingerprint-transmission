@@ -1,7 +1,9 @@
 package frag
 
 import (
+	"bytes"
 	"github.com/apernet/hysteria/core/v2/internal/protocol"
+	"time"
 )
 
 func FragUDPMessage(m *protocol.UDPMessage, maxSize int) []protocol.UDPMessage {
@@ -39,48 +41,106 @@ func FragUDPMessage(m *protocol.UDPMessage, maxSize int) []protocol.UDPMessage {
 	return frags
 }
 
-// Defragger handles the defragmentation of UDP messages.
-// The current implementation can only handle one packet ID at a time.
-// If another packet arrives before a packet has received all fragments
-// in their entirety, any previous state is discarded.
+// Defragger has a single owner per UDP session. Hold a small reorder
+// window, with a fixed lifetime from the first fragment (duplicates do
+// not extend it). Keep only compact copies, never the QUIC receive buffers.
+const (
+	maxGroups   = 16
+	maxBuffered = 64 << 10
+	groupTTL    = 2 * time.Second
+)
+
+type group struct {
+	session     uint32
+	addr        string
+	parts       [][]byte
+	count, size int
+	start       time.Time
+}
+
 type Defragger struct {
-	pktID uint16
-	frags []*protocol.UDPMessage
-	count uint8
-	size  int // data size
+	groups                        map[uint16]*group
+	buffered                      int
+	recent                        *[64]retired
+	Expired, Conflicts, Evictions uint64
+}
+
+type retired struct {
+	id    uint16
+	until time.Duration
+}
+
+func (d *Defragger) retire(id uint16, now time.Time) {
+	d.buffered -= d.groups[id].size
+	delete(d.groups, id)
+	d.recent[id%64] = retired{id, now.Sub(epoch) + groupTTL}
 }
 
 func (d *Defragger) Feed(m *protocol.UDPMessage) *protocol.UDPMessage {
 	if m.FragCount <= 1 {
 		return m
 	}
-	if m.FragID >= m.FragCount {
-		// wtf is this?
+	return d.feed(m, time.Now())
+}
+
+func (d *Defragger) feed(m *protocol.UDPMessage, now time.Time) *protocol.UDPMessage {
+	if m.FragID >= m.FragCount || len(m.Data) == 0 {
 		return nil
 	}
-	if m.PacketID != d.pktID || m.FragCount != uint8(len(d.frags)) {
-		// new message, clear previous state
-		d.pktID = m.PacketID
-		d.frags = make([]*protocol.UDPMessage, m.FragCount)
-		d.frags[m.FragID] = m
-		d.count = 1
-		d.size = len(m.Data)
-	} else if d.frags[m.FragID] == nil {
-		d.frags[m.FragID] = m
-		d.count++
-		d.size += len(m.Data)
-		if int(d.count) == len(d.frags) {
-			// all fragments received, assemble
-			data := make([]byte, d.size)
-			off := 0
-			for _, frag := range d.frags {
-				off += copy(data[off:], frag.Data)
-			}
-			m.Data = data
-			m.FragID = 0
-			m.FragCount = 1
-			return m
+	if d.groups == nil {
+		d.groups = make(map[uint16]*group)
+		d.recent = new([64]retired)
+	}
+	id := m.PacketID
+	var oldest *group
+	var oldestID uint16
+	for key, g := range d.groups {
+		if now.Sub(g.start) >= groupTTL {
+			d.retire(key, g.start.Add(groupTTL))
+			d.Expired++
+		} else if oldest == nil || g.start.Before(oldest.start) {
+			oldest, oldestID = g, key
 		}
 	}
-	return nil
+	if seen := d.recent[id%64]; seen.id == id && now.Sub(epoch) < seen.until {
+		return nil
+	}
+	g := d.groups[id]
+	if g == nil {
+		if len(d.groups) >= maxGroups {
+			d.retire(oldestID, now)
+			d.Evictions++
+		}
+		g = &group{session: m.SessionID, addr: m.Addr, parts: make([][]byte, m.FragCount), start: now}
+		d.groups[id] = g
+	}
+	if g.session != m.SessionID || g.addr != m.Addr || len(g.parts) != int(m.FragCount) {
+		d.retire(id, now)
+		d.Conflicts++
+		return nil
+	}
+	if part := g.parts[m.FragID]; part != nil {
+		if !bytes.Equal(part, m.Data) {
+			d.retire(id, now)
+			d.Conflicts++
+		}
+		return nil
+	}
+	if d.buffered+len(m.Data) > maxBuffered || g.size+len(m.Data) > 65507 {
+		d.retire(id, now)
+		d.Evictions++
+		return nil
+	}
+	g.parts[m.FragID] = bytes.Clone(m.Data)
+	g.count++
+	g.size += len(m.Data)
+	d.buffered += len(m.Data)
+	if g.count != len(g.parts) {
+		return nil
+	}
+	result := *m
+	result.Data = bytes.Join(g.parts, nil)
+	result.FragID, result.FragCount = 0, 1
+	d.retire(id, now)
+	return &result
 }
