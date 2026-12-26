@@ -1238,6 +1238,25 @@
         </el-form-item>
       </el-form>
 
+      <section v-if="hysteria2Monitor.running" class="mb-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <strong>{{ $t("hysteria.fragmentTitle") }}</strong>
+          <el-tag v-if="hysteria2Monitor.udpFragments" :type="hysteria2Monitor.udpFragments.downlink.idExhausted ? 'warning' : 'info'">
+            idExhausted · {{ hysteria2Monitor.udpFragments.downlink.idExhausted }}
+          </el-tag>
+          <span v-else>{{ $t("hysteria.fragmentUnavailable") }}</span>
+          <el-button v-if="!hysteria2Monitor.ingress?.port" text @click="setHysteria2Monitor">{{ $t("common.refresh") }}</el-button>
+        </div>
+        <template v-if="hysteria2Monitor.udpFragments">
+          <p class="mt-2 text-sm">{{ $t("hysteria.fragmentCounts", {
+            split: hysteria2Monitor.udpFragments.downlink.fragmented,
+            failed: hysteria2Monitor.udpFragments.downlink.sendFailures,
+            assembled: hysteria2Monitor.udpFragments.uplink.reassembled,
+            conflicts: hysteria2Monitor.udpFragments.uplink.conflicts
+          }) }}</p>
+          <p class="mt-2 text-sm" v-if="hysteria2Monitor.udpFragments.downlink.idExhausted">{{ $t("hysteria.fragmentWarning") }}</p>
+        </template>
+      </section>
       <section v-if="hysteria2Monitor.ingress?.port" class="mb-4">
         <div class="flex flex-wrap items-center gap-3">
           <strong>UDP {{ hysteria2Monitor.ingress.port }}</strong>
@@ -1308,7 +1327,7 @@ import {
   stopHysteria2Api,
 } from "@/api/hysteria2";
 import { Hysteria2RoutingStatus } from "@/api/hysteria2/types";
-import type { UDPIngress } from "@/api/monitor/types";
+import type { UDPIngress, UDPFragments } from "@/api/monitor/types";
 import { monitorHysteria2Api } from "@/api/monitor";
 import { UploadUserFile } from "element-plus";
 
@@ -1388,6 +1407,7 @@ const state = reactive({
   hysteria2Versions: [] as string[],
   hysteria2Monitor: {
     ingress: undefined as UDPIngress | undefined,
+    udpFragments: null as UDPFragments | null,
     version: "",
     running: false,
   },

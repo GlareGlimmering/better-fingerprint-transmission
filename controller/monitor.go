@@ -22,6 +22,10 @@ func MonitorHysteria2(c *gin.Context) {
 		return
 	}
 	if c.Query("ingress") == "1" {
+		c.Header("Cache-Control", "no-store")
+		if hysteria2MonitorVo.Running {
+			hysteria2MonitorVo.UDPFragments = service.UDPFragmentDiagnostics()
+		}
 		hysteria2MonitorVo.Ingress = service.InspectUDPIngress()
 	}
 	vo.Success(hysteria2MonitorVo, c)

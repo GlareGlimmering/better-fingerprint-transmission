@@ -13,6 +13,7 @@ type UDPIngress struct {
 	Firewall string `json:"firewall"`
 }
 type Hysteria2MonitorVo struct {
+	UDPFragments map[string]map[string]uint64 `json:"udpFragments"`
 	Ingress     *UDPIngress `json:"ingress,omitempty"`
 	UserTotal   int64       `json:"userTotal"`   // 在线用户数
 	DeviceTotal int64       `json:"deviceTotal"` // 在线设备数

@@ -107,3 +107,15 @@ func RelayDNSStatuses() RelayDNSInventory {
 	result.Available = err == nil
 	return result
 }
+
+func UDPFragmentDiagnostics() map[string]map[string]uint64 {
+	secret, err := trafficStatsSecret()
+	if err != nil {
+		return nil
+	}
+	stats, err := proxy.NewHysteria2Api(hysteria2RuntimeStatsPort.Load()).UDPFragments(secret)
+	if err != nil {
+		return nil
+	}
+	return stats
+}

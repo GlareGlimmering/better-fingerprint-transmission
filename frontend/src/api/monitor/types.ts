@@ -5,6 +5,11 @@ export interface SystemMonitorVo {
   memPercent: number;
 }
 
+export interface UDPFragments {
+  uplink: { received: number; fragments: number; reassembled: number; expired: number; conflicts: number; evicted: number };
+  downlink: { original: number; fragmented: number; fragmentsSent: number; sendFailures: number; idExhausted: number; maxFragmentPayload: number; sendMicros: number };
+}
+
 export interface UDPIngress {
   port: number;
   socket: "listening" | "loopback" | "off" | "unknown";
@@ -13,6 +18,7 @@ export interface UDPIngress {
 
 export interface Hysteria2MonitorVo {
   ingress?: UDPIngress;
+  udpFragments?: UDPFragments | null;
   userTotal: number;
   deviceTotal: number;
   version: string;
