@@ -572,7 +572,9 @@ func (io *udpIOImpl) ReceiveMessage() (*protocol.UDPMessage, error) {
 }
 
 func (io *udpIOImpl) SendMessage(buf []byte, msg *protocol.UDPMessage) error {
-	if io.TrafficLogger != nil && io.Bandwidth == nil {
+	// Without a budget, charge the original attempt even if submission fails.
+	// Fragment retries carry bytes already charged by that attempt.
+	if io.TrafficLogger != nil && io.Bandwidth == nil && msg.FragCount == 1 {
 		ok := io.TrafficLogger.LogTraffic(io.AuthID, 0, uint64(len(msg.Data)))
 		if !ok {
 			// TrafficLogger requested to disconnect the client

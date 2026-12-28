@@ -1,9 +1,9 @@
 {
   "upstreamTag": "v2.14.1",
   "upstreamCommit": "9e099131c474a699d2c310bab676d0d717c497f0",
-  "commit": "d6b6a340c7e06bb6ea2eb1133ddd010a6de9d0c4",
-  "version": "v1.6.0-trc.3",
-  "sha256": "5b59fd0248b96a9154439640f860806ab5e1b4d929c244bdac42a8dc1ab8bc70",
+  "commit": "6edd847bfcd0ba8327a77848162d932021e56571",
+  "version": "v1.6.0-trc.4",
+  "sha256": "3589d832bff6a214c56b3d67195586fc4e5799503bf352333ed8fcf843e640b4",
   "asset": "bft-core-linux-amd64",
   "accountConsistency": 2,
   "accountBandwidth": 1,
