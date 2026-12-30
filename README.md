@@ -16,11 +16,15 @@ This repository is **BFT Relay**, the middle node in the three-part BFT system. 
 
 BFT Relay supports standard routes for existing clients and fixed UDP relays for WireGuard experiments. A fixed UDP relay is bound to its configured endpoint. If that endpoint is unavailable, its traffic stops without switching to a different route.
 
-## Stable baseline v3.0.5
+## Stable baseline v3.0.6
 
-[Stable release](https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/tag/v3.0.5) Â· [Operations](docs/OPERATIONS.md) Â· [Release assets and checksums](docs/OPERATIONS.md#verify-release-assets)
+[Stable release](https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/tag/v3.0.6) Â· [Operations](docs/OPERATIONS.md) Â· [Release assets and checksums](docs/OPERATIONS.md#verify-release-assets)
 
-Relay v3.0.5 ships the tested **BFT Core v1.6.0-trc.2** binary based on Hysteria v2.14.1. The stable Relay release preserves the original Core identifier and checksum. This release moves upgrade activation into an independent systemd service and adds automatic recovery if the worker exits during activation. It retains opt-in SSH for individual local Exit Peers, UDP listener and host firewall diagnostics, and automatic APT dependency installation during local Exit setup. New routes use persistent Local forwarding targets. New local Exit installations choose a random available tunnel subnet. The installer can install missing dependencies via APT and integrate with a standard empty nftables forward chain that defaults to drop.
+Relay v3.0.6 pairs with **BFT Core v1.6.0-trc.4** (Hysteria v2.14.1). The stable release keeps the exact Core build tested on the Rks to Ohno remote route. Both fresh installs and upgrades use the pin in `HY2-PAIR.json`.
+
+Core now counts each original UDP download datagram once across fragmentation retries. Existing traffic totals stay unchanged. Fragment IDs are reserved per session to prevent overlapping messages from being reassembled together. Check Transport Management for fragment counts and ID exhaustion during sustained transfers.
+
+The tested remote setup used BFT Local v2.3.0 with MTU 1420 and an IPv4 TCP MSS ceiling of 1380. BFT Exit v2.1.0 applied **Smooth downloads** manually to the selected Peer, with 40 Mbps shared across its selected addresses. These settings belong to Local and Exit. Relay adds no extra shaping.
 
 ### Choose a route
 
@@ -48,12 +52,14 @@ sudo bash bft-install.sh
 3. Configure TLS in **Transport Management**. The first valid TLS save starts the transport on a fresh installation.
 4. Configure a route and bind a test account. Verify a real transfer. For WireGuard, also check the handshake and traffic in both directions. A healthy process or a successful DNS lookup alone cannot confirm the full path.
 
-## Upgrade to v3.0.5
+## Upgrade to v3.0.6
+
+From v3.0.5, run `sudo bft update v3.0.6` in a maintenance window. Check `bft version` and verify a transfer after reconnecting.
 
 **Upgrading from v3.0.4 or an earlier v3 release?** The old CLI may stop with your SSH session when Relay restarts. Keep a backup and a separate way to reach the host. Run this once to start the upgrade independently. It pre-approves the fixed target. Starting the job does not confirm the upgrade.
 
 ```sh
-sudo systemd-run --unit=bft-first-update --collect --working-directory=/usr/local/h-ui /usr/local/h-ui/h-ui update v3.0.5 --yes
+sudo systemd-run --unit=bft-first-update --collect --working-directory=/usr/local/h-ui /usr/local/h-ui/h-ui update v3.0.6 --yes
 ```
 
 After reconnecting, check `sudo journalctl -u bft-first-update --no-pager`, `bft version` and `systemctl is-active h-ui`. Verify traffic before closing the maintenance window.
@@ -61,8 +67,8 @@ After reconnecting, check `sudo journalctl -u bft-first-update --no-pager`, `bft
 **Use the target installer for the first upgrade from v2**, including v2.1.1-trc.6. Older v2 update commands reject v3 targets. Schedule a maintenance window and keep an independent backup of the database, configuration, binaries, units and any [local Exit state](docs/OPERATIONS.md#optional-local-exit). Older updaters may omit that state.
 
 ```sh
-curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v3.0.5/install.sh -o bft-v3-install.sh &&
-sudo bash bft-v3-install.sh --version v3.0.5 &&
+curl -fsSL https://github.com/GlareGlimmering/better-fingerprint-transmission/releases/download/v3.0.6/install.sh -o bft-v3-install.sh &&
+sudo bash bft-v3-install.sh --version v3.0.6 &&
 bft version
 ```
 
@@ -76,7 +82,7 @@ After the transition, use `sudo bft update` for stable updates within v3. To add
 
 | Channel | Example | Intended use |
 | --- | --- | --- |
-| Stable | `v3.0.5` | Default updates and repeatable experiments |
+| Stable | `v3.0.6` | Default updates and repeatable experiments |
 | RC | `v3.0.1-rc.2` | Panel acceptance testing |
 | TRC | `v2.1.1-trc.6` | Explicit installation of paired transport candidates |
 
