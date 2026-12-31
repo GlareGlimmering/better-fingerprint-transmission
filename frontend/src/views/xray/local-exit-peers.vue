@@ -30,13 +30,13 @@
           <dl>
             <div v-if="inventory?.targets[peer.id]">
               <dt>{{ t("xray.relayLocalTarget") }} · {{ t("xray.forLocal") }}</dt>
-              <dd><button type="button" class="target-copy" @click="copyValue(inventory.targets[peer.id])">
+              <dd><button type="button" class="target-copy hui-handoff-copy" @click="copyValue(inventory.targets[peer.id])">
                 <code>{{ inventory.targets[peer.id] }}</code><i-ep-copy-document />
               </button></dd>
             </div>
             <div>
               <dt>{{ $t("xray.peerTunnelAddress") }}</dt>
-              <dd><button type="button" class="hui-edit-value" :aria-label="$t('common.copy') + ' ' + peer.tunnelIPv4" @click="copyValue(peer.tunnelIPv4)"><code>{{ peer.tunnelIPv4 }}</code></button></dd>
+              <dd><code>{{ peer.tunnelIPv4 }}</code></dd>
             </div>
             <div>
               <dt>{{ $t("xray.peerSources") }}</dt>
@@ -49,7 +49,7 @@
             </div>
           </dl>
           <div class="setup">
-            <el-button type="primary" plain :loading="copying === peer.id" :disabled="!!copying || saving || loading"
+            <el-button class="hui-handoff-copy" type="primary" plain :loading="copying === peer.id" :disabled="!!copying || saving || loading"
               :title="t('xray.setupCopy')" @click="copySetup(peer)">
               <i-ep-check v-if="copied === peer.id" /><i-ep-copy-document v-else />
               {{ t("xray.exitSetupLabel") }}

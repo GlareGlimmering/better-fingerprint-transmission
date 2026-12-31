@@ -48,7 +48,10 @@ test("local Exit keeps the key masked and copies the complete endpoint", () => {
   assert.ok(editor.includes('replaceLocalKey.value = false'));
   assert.doesNotMatch(editor, /peer\?\.publicKey/);
   assert.doesNotMatch(card, /inventory\.publicKey/);
-  assert.match(card, /@click="copyValue\(peer\.tunnelIPv4\)"/);
+  assert.doesNotMatch(card, /copyValue.*peer[.]tunnelIPv4/);
+  assert.equal(card.match(/hui-handoff-copy/g)?.length, 2);
+  const remote = readFileSync(new URL("../src/views/xray/fixed-udp-relays.vue", import.meta.url), "utf8");
+  assert.equal(remote.match(/hui-handoff-copy/g)?.length, 2);
   assert.match(editor, /v-model\.trim="draft\.requestedIPv4"/);
-  assert.match(editor, /const address = draft\.requestedIPv4;[\s\S]*?copyText\(address\)/);
+  assert.doesNotMatch(editor, /copyTunnelIPv4|copyText/);
 });

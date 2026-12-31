@@ -20,11 +20,7 @@
         <p v-if="peer" class="hui-section-description">{{ t("xray.replaceLocalKeyHelp") }}</p>
       </el-form-item>
       <el-form-item v-if="peer?.tunnelIPv4" :label="$t('xray.peerTunnelAddress')">
-        <el-input v-model.trim="draft.requestedIPv4" :disabled="saving" class="hui-copy-value">
-          <template #append>
-            <el-button @click="copyTunnelIPv4">{{ $t("common.copy") }}</el-button>
-          </template>
-        </el-input>
+        <el-input v-model.trim="draft.requestedIPv4" :disabled="saving" class="hui-copy-value" />
         <small class="hui-section-description">{{ t("xray.tunnelEditHelp", { tunnel }) }}</small>
       </el-form-item>
       <el-form-item>
@@ -32,6 +28,12 @@
         <small class="hui-section-description">{{ t("xray.peerSSHHelp") }}</small>
       </el-form-item>
       <LocalExitPeerSources v-model:sources="draft.sources" v-model:pending="pending" v-model:error="error" />
+      <el-form-item v-if="draft.sources.length" :label="t('xray.smoothDownloads')">
+        <el-checkbox-group v-model="draft.smoothDownloads" class="smooth-devices">
+          <el-checkbox v-for="source in draft.sources" :key="source" :value="source" :label="source" />
+        </el-checkbox-group>
+        <small class="hui-section-description">{{ t("xray.smoothDownloadsHelp") }}</small>
+      </el-form-item>
       <div v-if="peer" class="rotate-panel">
         <span>{{ t("xray.peerRotateNote") }}</span>
         <el-button plain type="danger" :disabled="saving || replaceLocalKey" @click="emit('rotate')">{{ t("xray.exitKeyRotate") }}</el-button>
@@ -50,13 +52,11 @@
 
 <script setup lang="ts">
 import { reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { copyText } from "@/utils/clipboard";
 import LocalExitPeerSources from "./local-exit-peer-sources.vue";
 import { preparePeerSources, type PeerSourceError } from "./local-exit-peer-sources";
 
-type PeerDraft = { allowSSH: boolean; requestedIPv4?: string; name: string; publicKey: string; sources: string[] };
+type PeerDraft = { smoothDownloads?: string[]; allowSSH: boolean; requestedIPv4?: string; name: string; publicKey: string; sources: string[] };
 type SavedPeer = Omit<PeerDraft, "allowSSH"> & { allowSSH?: boolean; tunnelIPv4: string };
 const props = defineProps<{ visible: boolean; tunnel?: string; saving: boolean; impact?: string; saveError?: string; unavailableReason?: string; peer?: SavedPeer }>();
 const emit = defineEmits<{
@@ -64,7 +64,7 @@ const emit = defineEmits<{
   (event: "rotate"): void;
   (event: "save", peer: PeerDraft): void;
 }>();
-const draft = reactive<PeerDraft>({ allowSSH: false, name: "", publicKey: "", sources: [] });
+const draft = reactive<PeerDraft>({ smoothDownloads: [], allowSSH: false, name: "", publicKey: "", sources: [] });
 const { t } = useI18n();
 const replaceLocalKey = ref(false);
 const pending = ref("");
@@ -75,17 +75,10 @@ watch(() => props.visible, visible => {
   draft.publicKey = "";
   if (!visible) return;
   const peer = props.peer;
-  Object.assign(draft, { allowSSH: peer?.allowSSH === true, requestedIPv4: peer?.tunnelIPv4, name: peer?.name ?? "", publicKey: "", sources: [...(peer?.sources ?? [])] });
+  Object.assign(draft, { smoothDownloads: [...(peer?.smoothDownloads ?? [])], allowSSH: peer?.allowSSH === true, requestedIPv4: peer?.tunnelIPv4, name: peer?.name ?? "", publicKey: "", sources: [...(peer?.sources ?? [])] });
   pending.value = "";
   error.value = undefined;
 }, { immediate: true });
-
-async function copyTunnelIPv4() {
-  const address = draft.requestedIPv4;
-  if (!address) return;
-  if (await copyText(address)) ElMessage.success(t("common.copySuccess"));
-  else ElMessage.error(t("xray.localExitCopyFailed"));
-}
 
 function submit() {
   const publicKey = props.peer && !replaceLocalKey.value ? "" : draft.publicKey.trim();
@@ -98,11 +91,12 @@ function submit() {
   error.value = undefined;
   draft.sources = result.sources;
   pending.value = "";
-  emit("save", { allowSSH: draft.allowSSH, requestedIPv4: draft.requestedIPv4, name: draft.name.trim(), publicKey, sources: [...result.sources] });
+  emit("save", { smoothDownloads: draft.smoothDownloads?.filter(source => result.sources.includes(source)), allowSSH: draft.allowSSH, requestedIPv4: draft.requestedIPv4, name: draft.name.trim(), publicKey, sources: [...result.sources] });
 }
 </script>
 
 <style scoped>
+.smooth-devices { display:flex; flex-wrap:wrap; width:100%; font-variant-numeric:tabular-nums; }
 .rotate-panel { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding-top:1rem; margin:1rem 0; border-top:1px solid var(--hui-border); font-size:.82rem; color:var(--hui-muted); line-height:1.5; }
 @media (width < 480px) { .rotate-panel { align-items:stretch; flex-direction:column } }
 </style>

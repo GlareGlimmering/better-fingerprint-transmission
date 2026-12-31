@@ -224,7 +224,7 @@ func changeLocalExitPeer(previous string, draft *localexit.PeerDraft, rotate boo
 		}
 		if previous != "" && draft != nil && len(next) == len(peers) {
 			for i, p := range peers {
-				if p.ID == previous && p.AllowSSH != next[i].AllowSSH && p.PublicKey == next[i].PublicKey && p.TunnelIPv4 == next[i].TunnelIPv4 && slices.Equal(p.Sources, next[i].Sources) {
+				if p.ID == previous && p.AllowSSH != next[i].AllowSSH && slices.Equal(p.SmoothDownloads, next[i].SmoothDownloads) && p.PublicKey == next[i].PublicKey && p.TunnelIPv4 == next[i].TunnelIPv4 && slices.Equal(p.Sources, next[i].Sources) {
 					// The rollback callback reads the restored inventory from disk.
 					return applyLocalExitPeerChange(path, peers, next, localexit.RefreshPeerAccess, apply)
 				}

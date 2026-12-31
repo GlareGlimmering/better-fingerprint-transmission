@@ -104,6 +104,8 @@ export default {
     exitKeyRotate: "Rotate Exit key",
     localExitCopyFailed: "Could not copy to the clipboard.",
     localExitTitle: "Short-range BFT tunnel",
+    smoothDownloads: "Smooth downloads",
+    smoothDownloadsHelp: "Selected devices share 40 Mbps of download bandwidth on this Peer. Leave empty to disable. Uploads are unaffected. Saving briefly interrupts local Exit connections.",
     peerSSH: "Allow this Peer to manage Relay via SSH",
     peerSSHHelp: "Only detected SSH listeners are eligible. All registered devices and the tunnel IP of this Peer can attempt login. Host firewall rules and SSH authentication still apply.",
     localExitSetupGuide: "Run this command over SSH. Missing packages are installed automatically on Debian and Ubuntu.",

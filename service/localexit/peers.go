@@ -18,11 +18,12 @@ import (
 const MaxSources = 32
 
 type PeerDraft struct {
-	AllowSSH      bool     `json:"allowSSH,omitempty"`
-	RequestedIPv4 string   `json:"requestedIPv4,omitempty"`
-	Name          string   `json:"name"`
-	PublicKey     string   `json:"publicKey"`
-	Sources       []string `json:"sources"`
+	SmoothDownloads []string `json:"smoothDownloads,omitempty"`
+	AllowSSH        bool     `json:"allowSSH,omitempty"`
+	RequestedIPv4   string   `json:"requestedIPv4,omitempty"`
+	Name            string   `json:"name"`
+	PublicKey       string   `json:"publicKey"`
+	Sources         []string `json:"sources"`
 }
 
 type Peer struct {
@@ -146,6 +147,16 @@ func EditPeer(peers []Peer, previousID string, draft PeerDraft, tunnel netip.Pre
 	}
 	if draft.Name == "" {
 		draft.Name = "Peer " + p.TunnelIPv4
+	}
+	if len(draft.SmoothDownloads) > 0 && p.slot == 0 {
+		return nil, p, errors.New("smooth downloads require a dedicated Peer interface")
+	}
+	selected := map[string]bool{}
+	for _, src := range draft.SmoothDownloads {
+		if !slices.Contains(canonical, src) || selected[src] {
+			return nil, p, errors.New("select each download address once from this Peer")
+		}
+		selected[src] = true
 	}
 	draft.Sources = canonical
 	p.PeerDraft = draft

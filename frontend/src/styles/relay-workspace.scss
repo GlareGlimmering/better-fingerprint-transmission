@@ -181,3 +181,26 @@ body {
 :is(.hui-table, .hui-panel) .el-loading-mask.el-loading-fade-leave-active {
   pointer-events: none;
 }
+
+.hui-handoff-copy:not(:disabled):not(.is-loading) {
+  position: relative;
+}
+.hui-handoff-copy:not(:disabled):not(.is-loading)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hui-focus) 100%, transparent),
+    0 0 14.8px 1.82px color-mix(in srgb, var(--hui-focus) 68.75%, transparent);
+  opacity: .6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hui-handoff-copy:not(:disabled):not(.is-loading):not(:hover):not(:focus-visible)::after {
+    animation: hui-handoff-pulse 5s ease-in-out infinite;
+  }
+}
+@keyframes hui-handoff-pulse {
+  0%, 100% { opacity: .31; }
+  50% { opacity: .92; }
+}

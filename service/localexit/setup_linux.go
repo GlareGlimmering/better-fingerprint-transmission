@@ -193,8 +193,7 @@ func selectTunnel(data []byte) (netip.Prefix, error) {
 	if err := json.Unmarshal(data, &routes); err != nil {
 		return netip.Prefix{}, err
 	}
-	var busy [65536]bool
-	busy[77<<8] = true
+	occupied := []netip.Prefix{netip.MustParsePrefix("10.77.0.0/24")}
 	for _, r := range routes {
 		if r.Dst == "" || r.Dst == "default" || r.Dst == "0.0.0.0/0" {
 			continue
@@ -207,27 +206,42 @@ func selectTunnel(data []byte) (netip.Prefix, error) {
 			}
 			prefix = netip.PrefixFrom(ip, 32)
 		}
-		if !prefix.Overlaps(privateTunnelRange) {
-			continue
-		}
-		if prefix.Bits() <= 8 {
-			return netip.Prefix{}, errors.New("host routes cover 10.0.0.0/8")
-		}
-		b := prefix.Masked().Addr().As4()
-		start := int(b[1])<<8 | int(b[2])
-		for i := start; i < start+(1<<max(0, 24-prefix.Bits())); i++ {
-			busy[i] = true
-		}
+		occupied = append(occupied, prefix)
 	}
 	var seed [2]byte
 	if _, err := rand.Read(seed[:]); err != nil {
 		return netip.Prefix{}, err
 	}
-	for n := 0; n < len(busy); n++ {
-		i := (int(seed[0])<<8 + int(seed[1]) + n) % len(busy)
-		if !busy[i] {
-			return netip.PrefixFrom(netip.AddrFrom4([4]byte{10, byte(i >> 8), byte(i), 1}), 24), nil
+	// Prefer the historical range. Try common home LAN space last.
+	for _, pool := range []netip.Prefix{privateTunnelRange, netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16")} {
+		busy := make([]bool, 1<<(24-pool.Bits()))
+		base := pool.Addr().As4()
+		offset := int(base[1])<<8 | int(base[2])
+		covered := false
+		for _, prefix := range occupied {
+			if !prefix.Overlaps(pool) {
+				continue
+			}
+			if prefix.Bits() <= pool.Bits() {
+				covered = true
+				break
+			}
+			b := prefix.Masked().Addr().As4()
+			start := (int(b[1])<<8 | int(b[2])) - offset
+			for i := start; i < start+(1<<max(0, 24-prefix.Bits())); i++ {
+				busy[i] = true
+			}
+		}
+		if covered {
+			continue
+		}
+		for n := range busy {
+			i := (int(seed[0])<<8 + int(seed[1]) + n) % len(busy)
+			if !busy[i] {
+				slot := offset + i
+				return netip.PrefixFrom(netip.AddrFrom4([4]byte{base[0], byte(slot >> 8), byte(slot), 1}), 24), nil
+			}
 		}
 	}
-	return netip.Prefix{}, errors.New("no available local Exit /24")
+	return netip.Prefix{}, errors.New("no available local Exit /24 in 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16; check host routes")
 }

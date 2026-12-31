@@ -21,7 +21,7 @@
         <h3>{{ t("xray.relayIP") }}</h3>
         <p>{{ t("xray.forExit") }}</p>
       </div>
-      <button v-if="inventory.relayIP" type="button" class="relay-copy"
+      <button v-if="inventory.relayIP" type="button" class="relay-copy hui-handoff-copy"
         :aria-label="t('common.copy') + ' ' + inventory.relayIP" @click="copyTarget(inventory.relayIP)">
         <code>{{ inventory.relayIP }}</code><i-ep-copy-document />
       </button>
@@ -44,7 +44,7 @@
       <el-table-column :label="$t('xray.relayLocalTarget')" min-width="174">
         <template #default="{ row }">
           <span class="mobile-label">{{ t('xray.relayLocalTarget') }}</span>
-          <button type="button" class="relay-copy" :title="t('common.copy')"
+          <button type="button" class="relay-copy hui-handoff-copy" :title="t('common.copy')"
             :aria-label="t('common.copy') + ' ' + (row.clientAddr || row.addr)"
             @click="copyTarget(row.clientAddr || row.addr)">
             <code>{{ row.clientAddr || row.addr }}</code>

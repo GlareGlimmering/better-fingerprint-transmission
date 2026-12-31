@@ -198,6 +198,11 @@ func preflightNetwork(pool netip.Prefix, peers []Peer) error {
 		return err
 	}
 	for _, peer := range append([]Peer{{}}, peers...) {
+		if !peer.Disabled && len(peer.SmoothDownloads) > 0 {
+			if err := shapeDownloads(peer, true); err != nil {
+				return err
+			}
+		}
 		if peer.Disabled || owned[peer.device()] {
 			continue
 		}
@@ -258,6 +263,9 @@ func applyNetwork(settings Settings, pool netip.Prefix, peers []Peer, wgConfig s
 			if _, err := networkCommand("", "ip", "link", "set", "dev", dev, "up"); err != nil {
 				return err
 			}
+		}
+		if err := shapeDownloads(peer, false); err != nil {
+			return err
 		}
 		for _, source := range peerRoutes(pool, peer) {
 			if _, err := networkCommand("", "ip", "route", "add", source, "dev", peer.device()); err != nil {

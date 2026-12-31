@@ -104,6 +104,8 @@ export default {
     exitKeyRotate: "轮换 Exit 密钥",
     localExitCopyFailed: "无法复制到剪贴板。",
     localExitTitle: "短程 BFT 隧道",
+    smoothDownloads: "平滑下载",
+    smoothDownloadsHelp: "勾选的设备共享此 Peer 的 40 Mbps 下载带宽。留空关闭，不限制上传。保存会短暂中断本机 Exit 连接。",
     peerSSH: "允许此 Peer 通过 SSH 管理 Relay",
     peerSSHHelp: "仅开放本机检测到的 SSH 监听端口。此 Peer 的隧道地址和全部已登记设备均可尝试登录，仍需通过宿主机防火墙和 SSH 认证。",
     localExitSetupGuide: "通过 SSH 运行以下命令。Debian / Ubuntu 会自动补装缺少的依赖。",
